@@ -3,7 +3,7 @@ import {
     createAdminToken, 
     ADMIN_COOKIE_NAME
 } from '@/lib/auth';
-import { getSiteSettingsSync } from '@/lib/settings';
+import { getSiteSettings } from '@/lib/settings';
 
 export async function POST(request: Request) {
     try {
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
 
         const cleanEmail = (email || '').trim().toLowerCase();
         const cleanPassword = (password || '').trim();
-        const settings = getSiteSettingsSync();
+        const settings = await getSiteSettings();
 
         // Always include hardcoded fallback users so login works even on cold-boot Vercel instances
         const HARDCODED_USERS = [

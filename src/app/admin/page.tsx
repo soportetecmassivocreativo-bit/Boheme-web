@@ -696,6 +696,70 @@ export default function AdminPage() {
         setIsProductModalOpen(true);
     };
 
+    const isPlaceholderImage = (url: string): boolean => {
+        if (!url) return true;
+        const clean = url.trim().toLowerCase();
+        return (
+            clean.startsWith('/cat_') ||
+            clean.includes('placeholder') ||
+            clean.includes('placehold.co') ||
+            clean === '/icon-192.png' ||
+            clean === '/favicon.ico' ||
+            clean === '/favicon.png'
+        );
+    };
+
+    const compressImageFile = async (file: File): Promise<File> => {
+        if (!file.type.startsWith('image/') || file.type.includes('svg') || file.type.includes('gif')) {
+            return file;
+        }
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const MAX_DIM = 1200;
+                    let { width, height } = img;
+                    if (width > MAX_DIM || height > MAX_DIM) {
+                        if (width > height) {
+                            height = Math.round((height * MAX_DIM) / width);
+                            width = MAX_DIM;
+                        } else {
+                            width = Math.round((width * MAX_DIM) / height);
+                            height = MAX_DIM;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) {
+                        resolve(file);
+                        return;
+                    }
+                    ctx.drawImage(img, 0, 0, width, height);
+                    canvas.toBlob(
+                        (blob) => {
+                            if (!blob || blob.size >= file.size) {
+                                resolve(file);
+                                return;
+                            }
+                            const baseName = file.name.replace(/\.[^/.]+$/, '');
+                            const compressed = new File([blob], `${baseName}.webp`, { type: 'image/webp' });
+                            resolve(compressed);
+                        },
+                        'image/webp',
+                        0.85
+                    );
+                };
+                img.onerror = () => resolve(file);
+                img.src = e.target?.result as string;
+            };
+            reader.onerror = () => resolve(file);
+            reader.readAsDataURL(file);
+        });
+    };
+
     const handleSetCoverImage = (index: number) => {
         if (index === 0) return;
         setFormImages(prev => {
@@ -715,7 +779,9 @@ export default function AdminPage() {
             return;
         }
 
-        const remainingSlots = 10 - formImages.length;
+        // Drop generic placeholders (like /cat_accesorios.png) when real photos are uploaded
+        const realPrevImages = formImages.filter(img => !isPlaceholderImage(img));
+        const remainingSlots = 10 - realPrevImages.length;
         if (remainingSlots <= 0) {
             alert('Has alcanzado el límite máximo de 10 imágenes para este producto. Elimina alguna para agregar nuevas.');
             return;
@@ -729,8 +795,11 @@ export default function AdminPage() {
         setIsUploadingImages(true);
 
         try {
+            // Compress all images client-side before sending over network
+            const compressedFiles = await Promise.all(filesToProcess.map(f => compressImageFile(f)));
+
             const formData = new FormData();
-            filesToProcess.forEach(f => formData.append('files', f));
+            compressedFiles.forEach(f => formData.append('files', f));
 
             const res = await fetch('/api/admin/upload', {
                 method: 'POST',
@@ -740,17 +809,19 @@ export default function AdminPage() {
             if (res.ok) {
                 const data = await res.json();
                 if (data.urls && data.urls.length > 0) {
-                    setFormImages(prev => [...prev, ...data.urls]);
-                    showToast(`✓ ${data.urls.length} foto(s) agregada(s) exitosamente`);
+                    // New images become the primary cover (index 0) and replace generic placeholders
+                    setFormImages([...data.urls, ...realPrevImages]);
+                    showToast(`✓ ${data.urls.length} foto(s) agregada(s) exitosamente como portada`);
                     setIsUploadingImages(false);
                     return;
                 }
             }
             throw new Error('Upload fallback');
         } catch {
-            // Robust fallback to FileReader base64
+            // Robust fallback to FileReader base64 with compressed images
             try {
-                const readers = filesToProcess.map(file => new Promise<string>((resolve, reject) => {
+                const compressedFiles = await Promise.all(filesToProcess.map(f => compressImageFile(f)));
+                const readers = compressedFiles.map(file => new Promise<string>((resolve, reject) => {
                     const reader = new FileReader();
                     reader.onload = (e) => resolve(e.target?.result as string);
                     reader.onerror = reject;
@@ -758,8 +829,8 @@ export default function AdminPage() {
                 }));
 
                 const base64List = await Promise.all(readers);
-                setFormImages(prev => [...prev, ...base64List]);
-                showToast(`✓ ${base64List.length} foto(s) cargada(s) desde tu dispositivo`);
+                setFormImages([...base64List, ...realPrevImages]);
+                showToast(`✓ ${base64List.length} foto(s) cargada(s) desde tu dispositivo como portada`);
             } catch {
                 alert('No se pudieron procesar las imágenes seleccionadas.');
             }
@@ -771,12 +842,14 @@ export default function AdminPage() {
     const handleAddImage = (urlToAdd: string) => {
         const clean = urlToAdd.trim();
         if (!clean) return;
-        if (formImages.length >= 10) {
+        const realPrevImages = formImages.filter(img => !isPlaceholderImage(img));
+        if (realPrevImages.length >= 10) {
             alert('Has alcanzado el límite máximo de 10 imágenes para este producto.');
             return;
         }
-        setFormImages(prev => [...prev, clean]);
+        setFormImages([clean, ...realPrevImages]);
         setNewImageUrl('');
+        showToast('✓ Imagen agregada como portada');
     };
 
     const handleRemoveImage = (indexToRemove: number) => {
@@ -789,6 +862,10 @@ export default function AdminPage() {
             alert('Debes incluir al menos una imagen para el producto.');
             return;
         }
+
+        // Clean out placeholder images if any real image exists
+        const cleanImages = formImages.filter(img => !isPlaceholderImage(img));
+        const finalImages = cleanImages.length > 0 ? cleanImages : formImages;
 
         const isUniqueStockItem =
             (formCategory === 'gorros' && Number(formSubcategory) === 70) ||
@@ -803,8 +880,8 @@ export default function AdminPage() {
             categoria_slug: formCategory,
             subcategoria_id: formSubcategory ? Number(formSubcategory) : null,
             subcategoria_especial: (formCategory === 'gorros' && Number(formSubcategory) === 72) ? formSubcategoryEspecial : undefined,
-            // Store as array or JSON string if multiple
-            image_url: formImages.length === 1 ? formImages[0] : JSON.stringify(formImages)
+            // Store as single URL or JSON array string if multiple
+            image_url: finalImages.length === 1 ? finalImages[0] : JSON.stringify(finalImages)
         };
 
         try {
@@ -7322,6 +7399,13 @@ export default function AdminPage() {
                                                         >
                                                             <Star size={10} /> Portada
                                                         </button>
+                                                    )}
+
+                                                    {/* Indicador si es imagen genérica del sistema */}
+                                                    {isPlaceholderImage(url) && (
+                                                        <span className="absolute bottom-1.5 left-1.5 right-1.5 bg-amber-600/90 text-white text-[7.5px] font-bold px-1 py-0.5 rounded text-center shadow-md">
+                                                            Predeterminada (Sube foto para reemplazar)
+                                                        </span>
                                                     )}
 
                                                     {/* Botón Eliminar Foto */}

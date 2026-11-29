@@ -994,6 +994,8 @@ function mapRowToProduct(row: any): Product {
 async function getOrFetchCatalogProducts(): Promise<Product[]> {
     loadCategoriesFromDisk(false);
     loadProductsFromDisk(false);
+    await syncCategoriesFromTurso(false);
+    await syncProductsFromTurso(false);
     const now = Date.now();
 
     if (isSupabaseConfigured() && supabase && !isCircuitOpen()) {
@@ -1254,6 +1256,7 @@ export async function createProduct(productData: Omit<Product, 'id'> & { id?: st
     MOCK_PRODUCTS.unshift(enrichedNew);
     invalidateProductsCache();
     scheduleSaveProductsToDisk();
+    await saveProductsToTurso();
     return enrichedNew;
 }
 
@@ -1293,6 +1296,7 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
         MOCK_PRODUCTS[existingIndex] = enrichedUpdated;
         invalidateProductsCache();
         scheduleSaveProductsToDisk();
+        await saveProductsToTurso();
         return MOCK_PRODUCTS[existingIndex];
     }
 
@@ -1322,6 +1326,7 @@ export async function deleteProduct(id: string): Promise<boolean> {
     if (didDelete) {
         invalidateProductsCache();
         scheduleSaveProductsToDisk();
+        await saveProductsToTurso();
     }
     return didDelete;
 }
@@ -2058,10 +2063,135 @@ export async function deleteCustomSubcategory(sectionSlug: string, subcategoryId
             scheduleSaveProductsToDisk();
         }
         scheduleSaveCategoriesToDisk();
+        saveCategoriesToTurso().catch(() => {});
         invalidateProductsCache();
         return true;
     }
     return false;
+}
+
+// --- TURSO CLOUD DATABASE PERSISTENCE ---
+const TURSO_SYNC_TTL_MS = 5000;
+
+let productsTursoLoaded = false;
+let lastTursoSyncTime = 0;
+
+export async function syncProductsFromTurso(force = false): Promise<void> {
+    if (typeof window !== 'undefined') return;
+    const now = Date.now();
+    if (!force && productsTursoLoaded && (now - lastTursoSyncTime < TURSO_SYNC_TTL_MS)) {
+        return;
+    }
+    try {
+        const { getAppState, setAppState } = await import('@/lib/turso');
+        const tursoProducts = await getAppState<Product[]>('boheme_catalog_products');
+        if (Array.isArray(tursoProducts) && tursoProducts.length > 0) {
+            MOCK_PRODUCTS = tursoProducts.map(enrichProductWithCategoryName);
+            productsTursoLoaded = true;
+            lastTursoSyncTime = now;
+            scheduleSaveProductsToDisk();
+            invalidateProductsCache();
+        } else if (MOCK_PRODUCTS && MOCK_PRODUCTS.length > 0) {
+            await setAppState('boheme_catalog_products', MOCK_PRODUCTS);
+            productsTursoLoaded = true;
+            lastTursoSyncTime = now;
+        }
+    } catch {
+        // Fall back to memory/disk on temporary network glitch
+    }
+}
+
+export async function saveProductsToTurso(): Promise<void> {
+    if (typeof window !== 'undefined') return;
+    try {
+        const { setAppState } = await import('@/lib/turso');
+        await setAppState('boheme_catalog_products', MOCK_PRODUCTS);
+        productsTursoLoaded = true;
+        lastTursoSyncTime = Date.now();
+    } catch (err) {
+        console.error('Failed to save products to Turso:', err);
+    }
+}
+
+let categoriesTursoLoaded = false;
+let lastCategoriesTursoSync = 0;
+
+export async function syncCategoriesFromTurso(force = false): Promise<void> {
+    if (typeof window !== 'undefined') return;
+    const now = Date.now();
+    if (!force && categoriesTursoLoaded && (now - lastCategoriesTursoSync < TURSO_SYNC_TTL_MS)) {
+        return;
+    }
+    try {
+        const { getAppState, setAppState } = await import('@/lib/turso');
+        const tursoCats = await getAppState<Record<string, CategoryInfo>>('boheme_categories');
+        if (tursoCats && typeof tursoCats === 'object' && Object.keys(tursoCats).length > 0) {
+            for (const [slug, cat] of Object.entries(tursoCats)) {
+                CATEGORIES[slug] = cat;
+            }
+            categoriesTursoLoaded = true;
+            lastCategoriesTursoSync = now;
+            scheduleSaveCategoriesToDisk();
+        } else if (Object.keys(CATEGORIES).length > 0) {
+            await setAppState('boheme_categories', CATEGORIES);
+            categoriesTursoLoaded = true;
+            lastCategoriesTursoSync = now;
+        }
+    } catch {
+        // Fall back to memory/disk
+    }
+}
+
+export async function saveCategoriesToTurso(): Promise<void> {
+    if (typeof window !== 'undefined') return;
+    try {
+        const { setAppState } = await import('@/lib/turso');
+        await setAppState('boheme_categories', CATEGORIES);
+        categoriesTursoLoaded = true;
+        lastCategoriesTursoSync = Date.now();
+    } catch (err) {
+        console.error('Failed to save categories to Turso:', err);
+    }
+}
+
+const ORDERS_TURSO_KEY = IS_CLEAN_PRODUCTION ? 'boheme_orders_prod' : 'boheme_orders_dev';
+let ordersTursoLoaded = false;
+let lastOrdersTursoSync = 0;
+
+export async function syncOrdersFromTurso(force = false): Promise<void> {
+    if (typeof window !== 'undefined') return;
+    const now = Date.now();
+    if (!force && ordersTursoLoaded && (now - lastOrdersTursoSync < TURSO_SYNC_TTL_MS)) {
+        return;
+    }
+    try {
+        const { getAppState, setAppState } = await import('@/lib/turso');
+        const tursoOrders = await getAppState<Order[]>(ORDERS_TURSO_KEY);
+        if (Array.isArray(tursoOrders)) {
+            ORDERS = tursoOrders;
+            ordersTursoLoaded = true;
+            lastOrdersTursoSync = now;
+            scheduleSaveOrdersToDisk();
+        } else if (ORDERS.length > 0) {
+            await setAppState(ORDERS_TURSO_KEY, ORDERS);
+            ordersTursoLoaded = true;
+            lastOrdersTursoSync = now;
+        }
+    } catch {
+        // Fall back to memory/disk
+    }
+}
+
+export async function saveOrdersToTurso(): Promise<void> {
+    if (typeof window !== 'undefined') return;
+    try {
+        const { setAppState } = await import('@/lib/turso');
+        await setAppState(ORDERS_TURSO_KEY, ORDERS);
+        ordersTursoLoaded = true;
+        lastOrdersTursoSync = Date.now();
+    } catch (err) {
+        console.error('Failed to save orders to Turso:', err);
+    }
 }
 
 function scheduleSaveProductsToDisk() {
@@ -2087,6 +2217,7 @@ loadOrdersFromDisk(true);
 
 export async function fetchOrders(): Promise<Order[]> {
     loadOrdersFromDisk(false);
+    await syncOrdersFromTurso(false);
     return [...ORDERS];
 }
 
@@ -2097,6 +2228,7 @@ export async function fetchPaginatedOrders(options?: {
     search?: string;
 }): Promise<{ orders: Order[]; pagination: PaginationMeta }> {
     loadOrdersFromDisk(false);
+    await syncOrdersFromTurso(false);
     let filtered = [...ORDERS];
 
     if (options?.status && options.status !== 'all') {
@@ -2183,6 +2315,7 @@ export async function createOrder(
 
     ORDERS.unshift(newOrder);
     scheduleSaveOrdersToDisk();
+    await saveOrdersToTurso();
 
     // Deduct stock for purchased items; if a Stock Gorro (70) or Stock Lanyard (5) is sold, delete it automatically (since it is a unique single product)
     if (Array.isArray(newOrder.items) && newOrder.items.length > 0) {
@@ -2225,6 +2358,7 @@ export async function updateOrder(id: string, updates: Partial<Order>): Promise<
     };
 
     scheduleSaveOrdersToDisk();
+    await saveOrdersToTurso();
     return ORDERS[orderIndex];
 }
 
@@ -2244,7 +2378,10 @@ export async function deleteOrder(id: string): Promise<boolean> {
     const initialLen = ORDERS.length;
     ORDERS = ORDERS.filter(o => o.id !== id);
     const didDelete = ORDERS.length < initialLen;
-    if (didDelete) scheduleSaveOrdersToDisk();
+    if (didDelete) {
+        scheduleSaveOrdersToDisk();
+        await saveOrdersToTurso();
+    }
     return didDelete;
 }
 

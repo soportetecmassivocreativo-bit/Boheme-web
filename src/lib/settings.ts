@@ -298,12 +298,64 @@ export function consumeNextInvoiceNumber(): string {
     return formatted;
 }
 
+let settingsTursoLoaded = false;
+let lastSettingsTursoSync = 0;
+const SETTINGS_TURSO_TTL_MS = 5000;
+
+export async function syncSettingsFromTurso(force = false): Promise<SiteSettings> {
+    const now = Date.now();
+    if (!force && settingsTursoLoaded && (now - lastSettingsTursoSync < SETTINGS_TURSO_TTL_MS)) {
+        return memorySettings;
+    }
+    try {
+        const { getAppState, setAppState } = await import('@/lib/turso');
+        const cloudSettings = await getAppState<SiteSettings>('boheme_site_settings');
+        if (cloudSettings && typeof cloudSettings === 'object' && cloudSettings.usuarios) {
+            memorySettings = {
+                ...DEFAULT_SETTINGS,
+                ...cloudSettings,
+                pagoMovil: { ...DEFAULT_SETTINGS.pagoMovil, ...(cloudSettings.pagoMovil || {}) },
+                binance: { ...DEFAULT_SETTINGS.binance, ...(cloudSettings.binance || {}) },
+                cuentasAdicionales: Array.isArray(cloudSettings.cuentasAdicionales) ? cloudSettings.cuentasAdicionales : DEFAULT_SETTINGS.cuentasAdicionales,
+                correlativo: { ...DEFAULT_SETTINGS.correlativo, ...(cloudSettings.correlativo || {}) },
+                pdfConfig: { ...DEFAULT_SETTINGS.pdfConfig, ...(cloudSettings.pdfConfig || {}) },
+                tienda: { ...DEFAULT_SETTINGS.tienda, ...(cloudSettings.tienda || {}) },
+                usuarios: Array.isArray(cloudSettings.usuarios) && cloudSettings.usuarios.length > 0
+                    ? cloudSettings.usuarios
+                    : DEFAULT_SETTINGS.usuarios
+            };
+            settingsTursoLoaded = true;
+            lastSettingsTursoSync = now;
+            scheduleSaveToDisk();
+        } else {
+            await setAppState('boheme_site_settings', memorySettings);
+            settingsTursoLoaded = true;
+            lastSettingsTursoSync = now;
+        }
+    } catch {
+        // Fall back to memory/disk on connection glitch
+    }
+    return memorySettings;
+}
+
+export async function saveSettingsToTurso(): Promise<void> {
+    try {
+        const { setAppState } = await import('@/lib/turso');
+        await setAppState('boheme_site_settings', memorySettings);
+        settingsTursoLoaded = true;
+        lastSettingsTursoSync = Date.now();
+    } catch (err) {
+        console.error('Failed to save settings to Turso:', err);
+    }
+}
+
 export function getSiteSettingsSync(): SiteSettings {
     return loadSettingsFromDisk(false);
 }
 
 export async function getSiteSettings(): Promise<SiteSettings> {
-    return loadSettingsFromDisk(false);
+    loadSettingsFromDisk(false);
+    return await syncSettingsFromTurso(false);
 }
 
 export async function updateSiteSettings(updates: Partial<SiteSettings>): Promise<SiteSettings> {
@@ -347,6 +399,7 @@ export async function updateSiteSettings(updates: Partial<SiteSettings>): Promis
 
     memorySettings = updated;
     scheduleSaveToDisk();
+    await saveSettingsToTurso();
     if (pendingWritePromise) {
         await pendingWritePromise;
     }
