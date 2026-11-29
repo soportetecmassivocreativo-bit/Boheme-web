@@ -7,29 +7,21 @@ export async function GET() {
     const dbUrl = process.env.DATABASE_URL || '';
     const dbToken = process.env.DATABASE_AUTH_TOKEN || '';
 
-    const info: any = {
-        hasUrl: Boolean(dbUrl),
-        urlPrefix: dbUrl ? dbUrl.substring(0, 15) : null,
-        urlLength: dbUrl.length,
-        hasToken: Boolean(dbToken),
-        tokenLength: dbToken.length,
-        tursoConnected: false,
-        tables: []
-    };
-
-    if (dbUrl && dbToken && !dbUrl.includes('[SENSITIVE]')) {
-        try {
-            const client = createClient({
-                url: dbUrl,
-                authToken: dbToken
-            });
-            const res = await client.execute("SELECT name FROM sqlite_master WHERE type='table';");
-            info.tursoConnected = true;
-            info.tables = res.rows.map(r => r.name);
-        } catch (err: any) {
-            info.error = err?.message || String(err);
-        }
+    try {
+        const client = createClient({ url: dbUrl, authToken: dbToken });
+        const cols = await client.execute("PRAGMA table_info(Products);");
+        const count = await client.execute("SELECT count(*) as total FROM Products;");
+        const sample = await client.execute("SELECT * FROM Products LIMIT 3;");
+        
+        return NextResponse.json({
+            success: true,
+            dbUrl,
+            dbToken,
+            columns: cols.rows,
+            totalProducts: count.rows[0]?.total,
+            sample: sample.rows
+        });
+    } catch (err: any) {
+        return NextResponse.json({ error: err.message }, { status: 500 });
     }
-
-    return NextResponse.json(info);
 }
