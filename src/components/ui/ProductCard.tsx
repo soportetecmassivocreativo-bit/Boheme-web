@@ -218,14 +218,12 @@ export default function ProductCard({ product }: ProductCardProps) {
                     </div>
 
                     <div className="pt-2 border-t border-gray-100/80 space-y-2">
-                        {/* Dynamic Encargo Notice when requested quantity exceeds stock or stock is 0 */}
-                        {isPorEncargo && (
+                        {/* Dynamic Encargo Notice only when user requests more than existing stock (if partial stock exists) */}
+                        {isPorEncargo && availableStock > 0 && (
                             <div className="px-2.5 py-1.5 rounded-xl bg-[#FFF4EB] border border-[#D86A33]/40 text-[10px] font-bold text-[#5F2142] flex items-center gap-1.5 leading-tight">
                                 <Clock size={12} className="text-[#D86A33] shrink-0" />
                                 <span>
-                                    {availableStock <= 0
-                                        ? `Sin stock inmediato (0 uds). Puedes solicitar ${quantity} ${quantity === 1 ? 'unidad' : 'unidades'} por encargo.`
-                                        : `Solicitas ${quantity} uds (hay ${availableStock} en stock). Se gestionará por encargo.`}
+                                    Solicitas {quantity} uds (hay {availableStock} en stock). Se gestionará por encargo.
                                 </span>
                             </div>
                         )}
