@@ -80,3 +80,28 @@ export async function setAppState<T>(key: string, value: T): Promise<boolean> {
         return false;
     }
 }
+
+export async function getOriginalTursoProductImages(): Promise<Record<string, string>> {
+    const client = getTursoClient();
+    if (!client) return {};
+    try {
+        const res = await client.execute("SELECT id, name, model, image_url FROM Products WHERE image_url IS NOT NULL;");
+        const map: Record<string, string> = {};
+        for (const r of res.rows) {
+            const img = String(r.image_url || '');
+            if (img && !img.includes('/cat_')) {
+                map[`id_${r.id}`] = img;
+                const cleanName = String(r.name || '').toLowerCase().trim();
+                const cleanModel = String(r.model || '').toLowerCase().trim();
+                map[`name_${cleanName}`] = img;
+                if (cleanModel && cleanModel !== 'null') {
+                    map[`name_${cleanName}_${cleanModel}`] = img;
+                }
+            }
+        }
+        return map;
+    } catch (err) {
+        console.error('Error fetching original Turso images:', err);
+        return {};
+    }
+}

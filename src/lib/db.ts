@@ -1216,8 +1216,8 @@ export async function fetchProductById(id: string): Promise<Product | null> {
 }
 
 export async function createProduct(productData: Omit<Product, 'id'> & { id?: string }): Promise<Product> {
-    loadCategoriesFromDisk(true);
-    loadProductsFromDisk(true);
+    await syncCategoriesFromTurso(false);
+    await syncProductsFromTurso(true);
     const newProduct: Product = {
         id: productData.id || `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         name: productData.name,
@@ -1261,8 +1261,8 @@ export async function createProduct(productData: Omit<Product, 'id'> & { id?: st
 }
 
 export async function updateProduct(id: string, updates: Partial<Product>): Promise<Product | null> {
-    loadCategoriesFromDisk(true);
-    loadProductsFromDisk(true);
+    await syncCategoriesFromTurso(false);
+    await syncProductsFromTurso(true);
     const existingIndex = MOCK_PRODUCTS.findIndex(p => p.id === id);
 
     if (isSupabaseConfigured() && supabase && !isCircuitOpen()) {
@@ -1304,8 +1304,8 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
 }
 
 export async function deleteProduct(id: string): Promise<boolean> {
-    loadCategoriesFromDisk(true);
-    loadProductsFromDisk(true);
+    await syncCategoriesFromTurso(false);
+    await syncProductsFromTurso(true);
     if (isSupabaseConfigured() && supabase && !isCircuitOpen()) {
         try {
             const { error } = await executeWithTimeout(
@@ -2073,6 +2073,61 @@ export async function deleteCustomSubcategory(sectionSlug: string, subcategoryId
 // --- TURSO CLOUD DATABASE PERSISTENCE ---
 const TURSO_SYNC_TTL_MS = 5000;
 
+const ID_TO_TURSO_IMG_MAP: Record<string, string> = {
+    '1': 'id_2', // Cinta Metrica Retractil
+    '2': 'id_3', // Adipometro
+    '3': 'id_6', // Calculadora Casio
+    '4': 'id_7', // Calculadora Economica
+    '5': 'id_8', // Mini Calculadora
+    '6': 'id_9', // Carpeta Basica
+    '7': 'id_10', // Carpeta Almacenamiento
+    '8': 'id_11', // Caliper EKG
+    '9': 'id_12', // Diapason 128 HZ
+    '10': 'id_13', // Diapason Set 128HZ
+    '11': 'id_14', // Martillo Taylor
+    '12': 'id_16', // Martillo Buck
+    '13': 'id_15', // Martillo Set
+    '14': 'id_18', // Estuche Littmann
+    '15': 'id_22', // Goniometro 360
+    '16': 'id_24', // Atomizador Alcohol
+    '17': 'id_25', // Atomizador Perfume
+    '18': 'id_26', // Maxi Koala
+    '19': 'id_27', // Koala Clasico
+    '20': 'id_28', // Koala Enfermeria
+    '21': 'id_29', // Pad Practica
+    '22': 'id_30', // Kit sutura 5
+    '23': 'id_31', // Kit sutura 11
+    '24': 'id_32', // Torniquete Automatico
+    '25': 'id_33', // Torniquete Plano
+    '26': 'id_35', // Rompeampolla Animado
+    '27': 'id_36', // Rompeampolla Silicon
+    '28': 'id_38', // Tijera Trauma
+    '29': 'id_34', // Rompeampolla Basico
+    '30': 'id_40', // Llaveros Animados
+    '31': 'id_39', // Tinta Sello
+    '32': 'id_42', // Pines Bata
+    '33': 'id_43', // Pines Estetoscopio
+    '35': 'id_41', // Mesa Laptop
+    '404': 'id_40' // Llaveros acrílicos
+};
+
+function enrichProductsWithOriginalImages(products: Product[], originalImgs: Record<string, string>): Product[] {
+    return products.map(p => {
+        if (p.image_url && !p.image_url.includes('/cat_')) {
+            return p;
+        }
+        const mappedKey = ID_TO_TURSO_IMG_MAP[p.id];
+        if (mappedKey && originalImgs[mappedKey]) {
+            return { ...p, image_url: originalImgs[mappedKey] };
+        }
+        const cleanName = (p.name || '').toLowerCase().trim();
+        if (originalImgs[`name_${cleanName}`]) {
+            return { ...p, image_url: originalImgs[`name_${cleanName}`] };
+        }
+        return p;
+    });
+}
+
 let productsTursoLoaded = false;
 let lastTursoSyncTime = 0;
 
@@ -2083,15 +2138,22 @@ export async function syncProductsFromTurso(force = false): Promise<void> {
         return;
     }
     try {
-        const { getAppState, setAppState } = await import('@/lib/turso');
-        const tursoProducts = await getAppState<Product[]>('boheme_catalog_products');
+        const { getAppState, setAppState, getOriginalTursoProductImages } = await import('@/lib/turso');
+        const [tursoProducts, originalImgs] = await Promise.all([
+            getAppState<Product[]>('boheme_catalog_products'),
+            getOriginalTursoProductImages()
+        ]);
+
         if (Array.isArray(tursoProducts) && tursoProducts.length > 0) {
-            MOCK_PRODUCTS = tursoProducts.map(enrichProductWithCategoryName);
+            const enriched = enrichProductsWithOriginalImages(tursoProducts, originalImgs);
+            MOCK_PRODUCTS = enriched.map(enrichProductWithCategoryName);
             productsTursoLoaded = true;
             lastTursoSyncTime = now;
             scheduleSaveProductsToDisk();
             invalidateProductsCache();
         } else if (MOCK_PRODUCTS && MOCK_PRODUCTS.length > 0) {
+            const enriched = enrichProductsWithOriginalImages(MOCK_PRODUCTS, originalImgs);
+            MOCK_PRODUCTS = enriched.map(enrichProductWithCategoryName);
             await setAppState('boheme_catalog_products', MOCK_PRODUCTS);
             productsTursoLoaded = true;
             lastTursoSyncTime = now;
@@ -2104,7 +2166,31 @@ export async function syncProductsFromTurso(force = false): Promise<void> {
 export async function saveProductsToTurso(): Promise<void> {
     if (typeof window !== 'undefined') return;
     try {
-        const { setAppState } = await import('@/lib/turso');
+        const { getAppState, setAppState, getOriginalTursoProductImages } = await import('@/lib/turso');
+        const [currentDb, originalImgs] = await Promise.all([
+            getAppState<Product[]>('boheme_catalog_products'),
+            getOriginalTursoProductImages()
+        ]);
+
+        const dbMap = Array.isArray(currentDb) ? new Map(currentDb.map(p => [p.id, p])) : new Map<string, Product>();
+
+        // Always protect real images from being overwritten by placeholders
+        MOCK_PRODUCTS = MOCK_PRODUCTS.map(p => {
+            const existingInDb = dbMap.get(p.id);
+            if (existingInDb && existingInDb.image_url && !existingInDb.image_url.includes('/cat_')) {
+                if (!p.image_url || p.image_url.includes('/cat_')) {
+                    return { ...p, image_url: existingInDb.image_url };
+                }
+            }
+            if (!p.image_url || p.image_url.includes('/cat_')) {
+                const mappedKey = ID_TO_TURSO_IMG_MAP[p.id];
+                if (mappedKey && originalImgs[mappedKey]) {
+                    return { ...p, image_url: originalImgs[mappedKey] };
+                }
+            }
+            return p;
+        });
+
         await setAppState('boheme_catalog_products', MOCK_PRODUCTS);
         productsTursoLoaded = true;
         lastTursoSyncTime = Date.now();
