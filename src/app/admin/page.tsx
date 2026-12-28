@@ -60,9 +60,11 @@ import {
     FileSpreadsheet,
     EyeOff,
     Shield,
-    Key
+    Key,
+    Camera
 } from 'lucide-react';
 import { Product, CATEGORIES, Order, OrderItem, GORROS_ESPECIALES_SUBCATEGORIES } from '@/lib/db';
+import AdminClientsTab from '@/components/admin/AdminClientsTab';
 import { parseImages } from '@/lib/utils';
 import { SiteSettings, ExtraPaymentAccount, ExtraPaymentType, AdminUser, AdminUserRole } from '@/lib/settings';
 import {
@@ -100,7 +102,7 @@ const PRESET_IMAGES = [
     { label: 'Banner Lifestyle', url: '/hero_bg.png' }
 ];
 
-type AdminTab = 'dashboard' | 'facturado' | 'taller' | 'productos' | 'reportes' | 'configuracion';
+type AdminTab = 'dashboard' | 'facturado' | 'taller' | 'productos' | 'clientes' | 'reportes' | 'configuracion';
 
 export default function AdminPage() {
     const router = useRouter();
@@ -1973,6 +1975,18 @@ export default function AdminPage() {
                         >
                             <Package size={16} />
                             <span>Agregar Productos</span>
+                        </button>
+
+                        <button
+                            onClick={() => { setActiveTab('clientes'); setSidebarOpen(false); }}
+                            className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all ${
+                                activeTab === 'clientes'
+                                    ? 'bg-[#5F2142] text-white shadow-md'
+                                    : 'text-gray-600 dark:text-gray-300 hover:bg-[#FFF4EB] dark:hover:bg-white/5'
+                            }`}
+                        >
+                            <Camera size={16} />
+                            <span>Nuestros Clientes</span>
                         </button>
 
                         <button
@@ -5389,6 +5403,13 @@ export default function AdminPage() {
                         </div>
                     );
                 })()}
+
+                {/* ========================================================= */}
+                {/* TAB: NUESTROS CLIENTES (GALERÍA DE INICIO AUTO-ADAPTABLE) */}
+                {/* ========================================================= */}
+                {activeTab === 'clientes' && (
+                    <AdminClientsTab isDark={isDark} products={products} />
+                )}
 
                 {/* ========================================================= */}
                 {/* TAB 4: ÁREA DE CONFIGURACIONES DEL SISTEMA (SIN CÓDIGO)   */}
