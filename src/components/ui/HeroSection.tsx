@@ -343,11 +343,33 @@ export default function HeroSection() {
                                 <span aria-hidden="true" className="block pt-1.5 pb-1.5">
                                     <span
                                         ref={titleLine2Ref}
-                                        className="inline-block will-change-transform"
+                                        className="block will-change-transform"
                                     >
-                                        {content.titleConnector}{' '}
-                                        <span className="relative inline-block text-[#D86A33] underline decoration-[#FFC99C] decoration-wavy decoration-3 underline-offset-4">
-                                            {content.titleBrand}
+                                        <span className="block">{content.titleConnector}</span>
+                                        <span className="inline-flex flex-col items-center lg:items-start mt-2 sm:mt-2.5">
+                                            <img
+                                                src="/logo-orange.png"
+                                                alt={content.titleBrand}
+                                                width={890}
+                                                height={224}
+                                                fetchPriority="high"
+                                                decoding="async"
+                                                className="h-9 sm:h-12 md:h-14 xl:h-[3.9rem] w-auto object-contain select-none"
+                                            />
+                                            <svg
+                                                aria-hidden="true"
+                                                viewBox="0 0 220 12"
+                                                fill="none"
+                                                preserveAspectRatio="none"
+                                                className="w-full h-2.5 sm:h-3 mt-1 text-[#FFC99C]"
+                                            >
+                                                <path
+                                                    d="M2 7 Q 11 1, 20 7 T 38 7 T 56 7 T 74 7 T 92 7 T 110 7 T 128 7 T 146 7 T 164 7 T 182 7 T 200 7 T 218 7"
+                                                    stroke="currentColor"
+                                                    strokeWidth="3.5"
+                                                    strokeLinecap="round"
+                                                />
+                                            </svg>
                                         </span>
                                     </span>
                                 </span>
