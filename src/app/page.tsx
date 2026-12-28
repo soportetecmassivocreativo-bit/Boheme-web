@@ -1,13 +1,13 @@
 import Navbar from '@/components/ui/Navbar';
 import HeroSection from '@/components/ui/HeroSection';
 import MarqueeTicker from '@/components/ui/MarqueeTicker';
+import ClientsShowcaseSection from '@/components/ui/ClientsShowcaseSection';
 import AboutSection from '@/components/ui/AboutSection';
 import Footer from '@/components/ui/Footer';
 import Link from 'next/link';
 import { 
     Heart, 
-    ArrowUpRight, 
-    Sparkles
+    ArrowUpRight
 } from 'lucide-react';
 
 const CATEGORIAS_FAVORITES = [
@@ -147,62 +147,8 @@ export default function Home() {
                 </div>
             </section>
 
-            {/* 4. MODOA "Made for Everyday" Editorial Banner - Light Container on White Background */}
-            <section className="py-12 bg-white relative overflow-hidden">
-                <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="bg-[#FFF9F5] border-2 border-dashed border-[#D86A33]/40 rounded-3xl p-6 sm:p-10 shadow-xs">
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
-                            
-                            {/* Left: Lifestyle Imagery Container in Light Frame */}
-                            <div className="md:col-span-5 relative rounded-3xl overflow-hidden shadow-sm bg-white aspect-[4/3] border border-gray-100">
-                                <img 
-                                    src="/hero_bg.png" 
-                                    alt="Boheme Estilo Médico" 
-                                    className="w-full h-full object-cover hover:scale-105 transition-transform duration-700"
-                                />
-                                <div className="absolute top-4 left-4 washi-tape px-3 py-1 text-xs font-black text-[#5F2142] rounded shadow-xs">
-                                    ★ 100% ARTESANAL
-                                </div>
-                            </div>
-
-                            {/* Right: Editorial Message */}
-                            <div className="md:col-span-7 space-y-4">
-                                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#FFC99C] text-[#5F2142] text-xs font-black uppercase tracking-wider shadow-2xs">
-                                    <Sparkles size={13} className="text-[#D86A33]" />
-                                    <span>Diseñado para tu Jornada</span>
-                                </div>
-
-                                <h3 className="text-2xl sm:text-3xl md:text-4xl font-black text-[#5F2142] tracking-tight leading-tight">
-                                    Hecho para el Día a Día <span className="text-[#D86A33]">✦</span>
-                                </h3>
-
-                                <p className="text-sm sm:text-base text-gray-600 leading-relaxed font-normal max-w-xl">
-                                    Diseños pensados para médicos, enfermeros, odontólogos y amantes del estilo. Prendas frescas, elásticos cómodos y acabados de primera para que trabajes con la mejor actitud.
-                                </p>
-
-                                {/* Mixed Action Buttons: Button 1 in Orange, Button 2 in Borgoña Violeta */}
-                                <div className="pt-2 flex flex-wrap gap-3">
-                                    <Link 
-                                        href="/categorias/gorros" 
-                                        className="px-6 py-2.5 rounded-full bg-[#D86A33] hover:bg-[#c25925] text-white text-xs sm:text-sm font-black transition-all hover:scale-105 shadow-md shadow-[#D86A33]/25 flex items-center gap-2"
-                                    >
-                                        <span>Ver Colección</span>
-                                        <span>→</span>
-                                    </Link>
-                                    <Link 
-                                        href="/nosotros" 
-                                        className="px-6 py-2.5 rounded-full bg-[#5F2142] hover:bg-[#43142e] text-white text-xs sm:text-sm font-black transition-all hover:scale-105 shadow-md shadow-[#5F2142]/20 flex items-center gap-2"
-                                    >
-                                        <span>Conoce Nuestra Historia</span>
-                                        <span>❤</span>
-                                    </Link>
-                                </div>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-            </section>
+            {/* 3. Nuestros Clientes (Comunidad Boheme - Modelo Lookbook + Productos) */}
+            <ClientsShowcaseSection />
 
             {/* 5. Infinite Reverse Marquee in Orange (Identical to top marquee) */}
             <MarqueeTicker variant="orange" reverse={true} />
