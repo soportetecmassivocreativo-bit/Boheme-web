@@ -295,7 +295,7 @@ export default function HeroSection() {
             <section
                 ref={sectionRef}
                 aria-label="Bienvenida a BOHEME"
-                className="relative pt-24 pb-4 sm:pt-28 sm:pb-6 lg:pt-32 lg:pb-8 overflow-hidden bg-[#FFF9F5]"
+                className="relative pt-24 pb-3 sm:pt-28 sm:pb-4 lg:pt-28 lg:pb-5 overflow-hidden bg-[#FFF9F5]"
             >
                 {/* Checkered Artisan Texture + Soft Ambient Glows */}
                 <div className="absolute inset-0 bg-checkered-peach opacity-55 pointer-events-none" />

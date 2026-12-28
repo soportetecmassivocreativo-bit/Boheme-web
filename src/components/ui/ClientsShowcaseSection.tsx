@@ -224,11 +224,11 @@ export default function ClientsShowcaseSection() {
     };
 
     return (
-        <section id="nuestros-clientes" className="py-12 md:py-16 bg-white relative overflow-hidden scroll-mt-20">
+        <section id="nuestros-clientes" className="pt-4 pb-8 md:pt-5 md:pb-10 bg-white relative overflow-hidden scroll-mt-20">
             <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="bg-[#FFF9F5] border-2 border-dashed border-[#FFC99C] rounded-[2rem] p-6 sm:p-8 lg:p-10 shadow-xs">
+                <div className="bg-[#FFF9F5] border-2 border-dashed border-[#FFC99C] rounded-[2rem] p-5 sm:p-6 lg:p-8 shadow-xs">
                     {/* Header */}
-                    <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8 pb-5 border-b border-[#FFC99C]/60">
+                    <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 pb-4 border-b border-[#FFC99C]/60">
                         <div className="space-y-2">
                             <div className="flex items-center gap-2 text-xs font-black tracking-widest uppercase text-[#D86A33]">
                                 <span className="w-2 h-2 rounded-full bg-[#D86A33]" />

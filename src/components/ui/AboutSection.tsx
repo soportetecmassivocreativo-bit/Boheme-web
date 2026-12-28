@@ -57,12 +57,12 @@ export default function AboutSection() {
     const [activeTab, setActiveTab] = useState<TabType>('quienes-somos');
 
     return (
-        <section className="relative py-16 md:py-24 bg-white text-gray-900" id="nosotros">
+        <section className="relative py-10 md:py-12 bg-white text-gray-900" id="nosotros">
             <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
                 
                 {/* 1. Header with Badge & Title matching reference layout */}
-                <div className="mb-8">
-                    <div className="flex items-center gap-2 text-xs font-black tracking-widest uppercase text-[#D86A33] mb-3">
+                <div className="mb-5">
+                    <div className="flex items-center gap-2 text-xs font-black tracking-widest uppercase text-[#D86A33] mb-2">
                         <span className="w-2.5 h-2.5 rounded-full bg-[#D86A33]" />
                         <span>NOSOTROS</span>
                     </div>
@@ -73,7 +73,7 @@ export default function AboutSection() {
                 </div>
 
                 {/* 2. Interactive Navigation Tabs Bar with Active Line */}
-                <div className="border-b border-gray-200 mb-8 overflow-x-auto scrollbar-none">
+                <div className="border-b border-gray-200 mb-6 overflow-x-auto scrollbar-none">
                     <div className="flex gap-8 sm:gap-12 whitespace-nowrap min-w-max">
                         {TABS.map((tab) => {
                             const isActive = activeTab === tab.id;

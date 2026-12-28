@@ -78,7 +78,7 @@ export default function Home() {
             <MarqueeTicker variant="orange" />
 
             {/* 2. "Colección Boheme" Section with Amplified Cards on White Background */}
-            <section id="favoritos-boheme" className="py-16 md:py-20 bg-white relative overflow-hidden scroll-mt-20">
+            <section id="favoritos-boheme" className="pt-8 pb-6 md:pt-10 md:pb-8 bg-white relative overflow-hidden scroll-mt-20">
                 {/* Background ambient accents */}
                 <div className="absolute top-1/3 left-10 w-72 h-72 bg-[#FFC99C]/20 rounded-full blur-3xl pointer-events-none" />
                 <div className="absolute bottom-10 right-10 w-80 h-80 bg-[#D86A33]/10 rounded-full blur-3xl pointer-events-none" />
@@ -86,7 +86,7 @@ export default function Home() {
                 <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
                     
                     {/* Header: "✦ Colección Boheme" */}
-                    <div className="flex items-center justify-between mb-10 pb-4 border-b border-[#FFC99C]/60">
+                    <div className="flex items-center justify-between mb-6 pb-3 border-b border-[#FFC99C]/60">
                         <div className="flex items-center gap-3">
                             <span className="text-[#D86A33] text-2xl sm:text-3xl animate-spin-slow">✦</span>
                             <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-[#5F2142] tracking-tight">
