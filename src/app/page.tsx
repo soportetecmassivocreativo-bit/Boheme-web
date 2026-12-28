@@ -7,14 +7,7 @@ import Link from 'next/link';
 import { 
     Heart, 
     ArrowUpRight, 
-    Sparkles, 
-    ChevronLeft, 
-    ChevronRight,
-    Smile,
-    Ribbon,
-    Stethoscope,
-    Activity,
-    Palette
+    Sparkles
 } from 'lucide-react';
 
 const CATEGORIAS_FAVORITES = [
@@ -75,44 +68,6 @@ const CATEGORIAS_FAVORITES = [
     }
 ];
 
-const CIRCLE_CATEGORIES = [
-    { 
-        name: 'Gorros', 
-        icon: Smile, 
-        href: '/categorias/gorros', 
-        note: 'Estilo & Confort',
-        iconStyle: 'border-[#D86A33] text-[#D86A33] group-hover:bg-[#D86A33]'
-    },
-    { 
-        name: 'Lanyards', 
-        icon: Ribbon, 
-        href: '/categorias/lanyards', 
-        note: 'Portacarnets',
-        iconStyle: 'border-[#5F2142] text-[#5F2142] group-hover:bg-[#5F2142]'
-    },
-    { 
-        name: 'Accesorios', 
-        icon: Stethoscope, 
-        href: '/categorias/accesorios-medicos', 
-        note: 'Esenciales',
-        iconStyle: 'border-[#D86A33] text-[#D86A33] group-hover:bg-[#D86A33]'
-    },
-    { 
-        name: 'Equipos', 
-        icon: Activity, 
-        href: '/categorias/equipos-medicos', 
-        note: 'Diagnóstico',
-        iconStyle: 'border-[#5F2142] text-[#5F2142] group-hover:bg-[#5F2142]'
-    },
-    { 
-        name: 'Personalizados', 
-        icon: Palette, 
-        href: '/categorias/productos-personalizados', 
-        note: 'A Tu Medida',
-        iconStyle: 'border-[#D86A33] text-[#D86A33] group-hover:bg-[#D86A33]'
-    },
-];
-
 export default function Home() {
     return (
         <main className="min-h-screen flex flex-col bg-white text-gray-900">
@@ -122,63 +77,21 @@ export default function Home() {
             {/* 1. Infinite Marquee Ribbon in Orange (#D86A33) */}
             <MarqueeTicker variant="orange" />
 
-            {/* 2. Paper Sunshine Style Quick Category Circle Bar on Pure White Background */}
-            <section id="favoritos-boheme" className="py-10 bg-white border-b border-gray-100 scroll-mt-20">
-                <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="flex items-center justify-between gap-4 overflow-x-auto pb-2 scrollbar-none sm:justify-center sm:gap-10">
-                        {CIRCLE_CATEGORIES.map((cat) => {
-                            const IconComponent = cat.icon;
-                            return (
-                                <Link 
-                                    key={cat.name} 
-                                    href={cat.href}
-                                    className="flex flex-col items-center text-center group flex-shrink-0"
-                                >
-                                    <div className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#FFF9F5] border-2 border-dashed ${cat.iconStyle} flex items-center justify-center transition-all duration-300 group-hover:scale-105 shadow-xs`}>
-                                        <IconComponent size={26} className="transition-colors group-hover:text-white" />
-                                    </div>
-                                    <span className="mt-2.5 font-black text-xs sm:text-sm text-[#5F2142] group-hover:text-[#D86A33] transition-colors">
-                                        {cat.name}
-                                    </span>
-                                    <span className="text-[10px] text-gray-400 font-medium hidden sm:block">
-                                        {cat.note}
-                                    </span>
-                                </Link>
-                            );
-                        })}
-                    </div>
-                </div>
-            </section>
-
-            {/* 3. "Colección Boheme" Section with Amplified Cards on White Background */}
-            <section className="py-16 md:py-20 bg-white relative overflow-hidden">
+            {/* 2. "Colección Boheme" Section with Amplified Cards on White Background */}
+            <section id="favoritos-boheme" className="py-16 md:py-20 bg-white relative overflow-hidden scroll-mt-20">
                 {/* Background ambient accents */}
                 <div className="absolute top-1/3 left-10 w-72 h-72 bg-[#FFC99C]/20 rounded-full blur-3xl pointer-events-none" />
                 <div className="absolute bottom-10 right-10 w-80 h-80 bg-[#D86A33]/10 rounded-full blur-3xl pointer-events-none" />
 
                 <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
                     
-                    {/* Header: "✦ Colección Boheme" + Símbolo Decorativo Artesanal */}
+                    {/* Header: "✦ Colección Boheme" */}
                     <div className="flex items-center justify-between mb-10 pb-4 border-b border-[#FFC99C]/60">
                         <div className="flex items-center gap-3">
                             <span className="text-[#D86A33] text-2xl sm:text-3xl animate-spin-slow">✦</span>
                             <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-[#5F2142] tracking-tight">
                                 Colección Boheme
                             </h2>
-                        </div>
-
-                        {/* Símbolo decorativo artesanal en lugar de Ver todo y flechas */}
-                        <div
-                            aria-hidden="true"
-                            className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#FFF4EB] border-2 border-dashed border-[#D86A33]/50 shadow-2xs select-none"
-                        >
-                            <span className="text-[#D86A33] text-sm animate-spin-slow">✦</span>
-                            <span className="text-[#5F2142] text-xs font-black tracking-widest">★</span>
-                            <span className="w-6 h-6 rounded-full bg-[#D86A33] text-white flex items-center justify-center text-xs shadow-2xs">
-                                ❤
-                            </span>
-                            <span className="text-[#5F2142] text-xs font-black tracking-widest">★</span>
-                            <span className="text-[#D86A33] text-sm animate-spin-slow">✦</span>
                         </div>
                     </div>
 

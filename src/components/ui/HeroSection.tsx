@@ -4,30 +4,14 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import {
-    Sparkles,
-    ArrowRight,
-    Truck,
-    ShieldCheck,
-    Heart,
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { HERO_CONFIG } from '@/lib/heroConfig';
-import { useCartStore } from '@/lib/store';
 import BohemeLoader from './BohemeLoader';
 
 gsap.registerPlugin(ScrollTrigger);
 
-interface SparkParticle {
-    id: number;
-    angle: number;
-    distance: number;
-    symbol: '❤' | '✦' | '★';
-    color: string;
-}
-
 export default function HeroSection() {
-    const { motion, content, ctas, visuals, stickers } = HERO_CONFIG;
-    const { items: cartItems, setCheckoutOpen } = useCartStore();
+    const { motion, content, ctas, visuals } = HERO_CONFIG;
 
     // Loader & visibility state
     const [loaderDone, setLoaderDone] = useState(!HERO_CONFIG.preloader.enabled);
@@ -38,29 +22,18 @@ export default function HeroSection() {
     const [wordIndex, setWordIndex] = useState(0);
     const rotatingWordRef = useRef<HTMLSpanElement>(null);
 
-    // Surprise interactive stamp state
-    const [surpriseCount, setSurpriseCount] = useState(0);
-    const [surpriseToast, setSurpriseToast] = useState<string | null>(null);
-    const [particles, setParticles] = useState<SparkParticle[]>([]);
-    const stampButtonRef = useRef<HTMLButtonElement>(null);
-    const toastTimeoutRef = useRef<number | null>(null);
-
     // Refs for GSAP choreography & parallax
     const sectionRef = useRef<HTMLElement>(null);
-    const topBadgeRef = useRef<HTMLDivElement>(null);
     const titleLine1Ref = useRef<HTMLSpanElement>(null);
     const titleLine2Ref = useRef<HTMLSpanElement>(null);
     const subtitleRef = useRef<HTMLParagraphElement>(null);
     const ctaGroupRef = useRef<HTMLDivElement>(null);
-    const trustRowRef = useRef<HTMLDivElement>(null);
 
     // Visual collage refs
     const collageStageRef = useRef<HTMLDivElement>(null);
     const mainCardRef = useRef<HTMLDivElement>(null);
     const satCard1Ref = useRef<HTMLDivElement>(null);
     const satCard2Ref = useRef<HTMLDivElement>(null);
-    const sticker1Ref = useRef<HTMLDivElement>(null);
-    const sticker2Ref = useRef<HTMLDivElement>(null);
 
     // Continuous floating timelines ref so we can pause/resume offscreen
     const ambientTimelinesRef = useRef<gsap.core.Tween[]>([]);
@@ -123,51 +96,41 @@ export default function HeroSection() {
             if (prefersReducedMotion) {
                 gsap.set(
                     [
-                        topBadgeRef.current,
                         titleLine1Ref.current,
                         titleLine2Ref.current,
                         subtitleRef.current,
                         ctaGroupRef.current,
-                        trustRowRef.current,
                         mainCardRef.current,
                         satCard1Ref.current,
                         satCard2Ref.current,
-                        sticker1Ref.current,
-                        sticker2Ref.current,
                     ],
                     { opacity: 1, x: 0, y: 0, scale: 1, rotation: 0 }
                 );
                 return;
             }
 
-            // Orchestrated entrance sequence (total ~1.45s, stagger 90ms)
+            // Orchestrated entrance sequence
             const tl = gsap.timeline({
                 defaults: { ease: motion.easings.reveal },
             });
 
             tl.fromTo(
-                topBadgeRef.current,
-                { y: 20, opacity: 0, scale: 0.94 },
-                { y: 0, opacity: 1, scale: 1, duration: motion.durations.fast },
+                [titleLine1Ref.current, titleLine2Ref.current],
+                { yPercent: 105, opacity: 0, rotateX: 8 },
+                {
+                    yPercent: 0,
+                    opacity: 1,
+                    rotateX: 0,
+                    duration: motion.durations.base,
+                    stagger: motion.stagger,
+                },
                 0
             )
-                .fromTo(
-                    [titleLine1Ref.current, titleLine2Ref.current],
-                    { yPercent: 105, opacity: 0, rotateX: 8 },
-                    {
-                        yPercent: 0,
-                        opacity: 1,
-                        rotateX: 0,
-                        duration: motion.durations.base,
-                        stagger: motion.stagger,
-                    },
-                    0.08
-                )
                 .fromTo(
                     subtitleRef.current,
                     { y: 24, opacity: 0 },
                     { y: 0, opacity: 1, duration: motion.durations.base },
-                    0.26
+                    0.18
                 )
                 .fromTo(
                     ctaGroupRef.current ? Array.from(ctaGroupRef.current.children) : [],
@@ -178,15 +141,9 @@ export default function HeroSection() {
                         duration: motion.durations.base * 0.85,
                         stagger: motion.stagger,
                     },
-                    0.38
+                    0.3
                 )
-                .fromTo(
-                    trustRowRef.current,
-                    { y: 14, opacity: 0 },
-                    { y: 0, opacity: 1, duration: motion.durations.fast },
-                    0.52
-                )
-                // Visual collage & stickers entrance
+                // Visual collage entrance
                 .fromTo(
                     mainCardRef.current,
                     { y: 36, opacity: 0, scale: 0.94, rotation: -3 },
@@ -197,7 +154,7 @@ export default function HeroSection() {
                         rotation: -1.5,
                         duration: motion.durations.base,
                     },
-                    0.22
+                    0.16
                 )
                 .fromTo(
                     [satCard1Ref.current, satCard2Ref.current],
@@ -209,40 +166,10 @@ export default function HeroSection() {
                         duration: motion.durations.base * 0.9,
                         stagger: motion.stagger,
                     },
-                    0.42
-                )
-                .fromTo(
-                    [sticker1Ref.current, sticker2Ref.current],
-                    { scale: 0.5, opacity: 0, rotation: -12 },
-                    {
-                        scale: 1,
-                        opacity: 1,
-                        rotation: 0,
-                        duration: motion.durations.base * 0.85,
-                        ease: motion.easings.playful,
-                        stagger: motion.stagger,
-                    },
-                    0.58
+                    0.34
                 );
 
-            // Desynchronized subtle floating tweens (amplitudes 4px - 7px, different periods)
-            const float1 = gsap.to(sticker1Ref.current, {
-                y: -6,
-                rotation: 4,
-                duration: 2.3,
-                repeat: -1,
-                yoyo: true,
-                ease: 'sine.inOut',
-            });
-            const float2 = gsap.to(sticker2Ref.current, {
-                y: 5,
-                rotation: -3,
-                duration: 2.9,
-                repeat: -1,
-                yoyo: true,
-                ease: 'sine.inOut',
-                delay: 0.4,
-            });
+            // Desynchronized subtle floating tweens (amplitudes 5px - 6px, different periods)
             const floatSat1 = gsap.to(satCard1Ref.current, {
                 y: -5,
                 duration: 3.1,
@@ -260,7 +187,7 @@ export default function HeroSection() {
                 delay: 0.7,
             });
 
-            ambientTimelinesRef.current = [float1, float2, floatSat1, floatSat2];
+            ambientTimelinesRef.current = [floatSat1, floatSat2];
 
             // Scroll Parallax (both desktop & mobile, ultra-light transform only)
             gsap.to(collageStageRef.current, {
@@ -285,7 +212,6 @@ export default function HeroSection() {
         if (canHover && stageEl) {
             const mainX = gsap.quickTo(mainCardRef.current, 'x', { duration: 0.6, ease: 'power3.out' });
             const mainY = gsap.quickTo(mainCardRef.current, 'y', { duration: 0.6, ease: 'power3.out' });
-            const st1X = gsap.quickTo(sticker1Ref.current, 'x', { duration: 0.5, ease: 'power3.out' });
 
             const handleMouseMove = (e: MouseEvent) => {
                 const rect = stageEl.getBoundingClientRect();
@@ -294,13 +220,11 @@ export default function HeroSection() {
 
                 mainX(relX * 14);
                 mainY(relY * 10);
-                st1X(relX * 22);
             };
 
             const handleMouseLeave = () => {
                 mainX(0);
                 mainY(0);
-                st1X(0);
             };
 
             stageEl.addEventListener('mousemove', handleMouseMove, { passive: true });
@@ -361,84 +285,6 @@ export default function HeroSection() {
         return () => window.clearInterval(interval);
     }, [loaderDone, isHeroVisible, isTabActive, content.rotatingWords.length, content.rotatingIntervalMs, motion]);
 
-    // 4. Interactive Surprise Detail: Quality Stamp Spin + Confetti Hearts Burst
-    const handleQualityStampSurprise = () => {
-        const nextCount = surpriseCount + 1;
-        setSurpriseCount(nextCount);
-
-        const messages = stickers.qualityStamp.surpriseMessages;
-        const pickedMessage = messages[(nextCount - 1) % messages.length];
-        setSurpriseToast(pickedMessage);
-
-        if (toastTimeoutRef.current) {
-            window.clearTimeout(toastTimeoutRef.current);
-        }
-        toastTimeoutRef.current = window.setTimeout(() => {
-            setSurpriseToast(null);
-        }, 3200);
-
-        if (stampButtonRef.current) {
-            gsap.fromTo(
-                stampButtonRef.current,
-                { scale: 0.86, rotation: -18 },
-                {
-                    scale: 1,
-                    rotation: 360,
-                    duration: motion.durations.base,
-                    ease: motion.easings.playful,
-                }
-            );
-        }
-
-        // Spawn 10 lightweight GPU-transformed particles
-        const palette = ['#D86A33', '#5F2142', '#FFC99C'];
-        const symbols: Array<'❤' | '✦' | '★'> = ['❤', '✦', '★'];
-        const burst: SparkParticle[] = Array.from({ length: 10 }, (_, idx) => ({
-            id: Date.now() + idx,
-            angle: (idx * 36 + (idx % 2 === 0 ? 12 : -8)) * (Math.PI / 180),
-            distance: 44 + (idx % 3) * 18,
-            symbol: symbols[idx % symbols.length],
-            color: palette[idx % palette.length],
-        }));
-        setParticles(burst);
-    };
-
-    // Animate particles when spawned
-    useEffect(() => {
-        if (particles.length === 0) return;
-        const nodes = document.querySelectorAll('.boheme-surprise-particle');
-        if (nodes.length === 0) return;
-
-        gsap.fromTo(
-            nodes,
-            { x: 0, y: 0, scale: 0.4, opacity: 1 },
-            {
-                x: (i) => Math.cos(particles[i]?.angle || 0) * (particles[i]?.distance || 50),
-                y: (i) => Math.sin(particles[i]?.angle || 0) * (particles[i]?.distance || 50) - 12,
-                scale: 1.15,
-                opacity: 0,
-                rotation: (i) => (i % 2 === 0 ? 45 : -45),
-                duration: 0.75,
-                ease: motion.easings.reveal,
-                onComplete: () => setParticles([]),
-            }
-        );
-    }, [particles, motion.easings.reveal]);
-
-    // Secondary CTA handler: uses existing cart/WhatsApp checkout flow if cart has items, or direct WhatsApp
-    const handleSecondaryWhatsappCta = () => {
-        if (cartItems.length > 0) {
-            setCheckoutOpen(true);
-            return;
-        }
-        const encoded = encodeURIComponent(ctas.secondary.defaultWhatsappMessage);
-        window.open(
-            `https://wa.me/${ctas.secondary.whatsappNumber}?text=${encoded}`,
-            '_blank',
-            'noopener,noreferrer'
-        );
-    };
-
     const currentWord = content.rotatingWords[wordIndex] || content.rotatingWords[0];
 
     return (
@@ -465,21 +311,10 @@ export default function HeroSection() {
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
                         {/* ================================================================
-                            LEFT COLUMN: HIERARCHY (BADGE, DISPLAY TITLE, SUBTITLE, CTAS)
+                            LEFT COLUMN: HIERARCHY (DISPLAY TITLE, SUBTITLE, CTAS)
                             ================================================================ */}
                         <div className="lg:col-span-7 text-center lg:text-left">
-                            {/* 1. Dotted Stitch Top Badge */}
-                            <div
-                                ref={topBadgeRef}
-                                className="inline-flex items-center gap-2 px-4 py-1.5 sm:px-5 sm:py-2 rounded-full bg-[#FFF4EB] border-2 border-dashed border-[#D86A33] text-[#5F2142] text-[11px] sm:text-xs font-black tracking-wider uppercase mb-4 sm:mb-6 shadow-2xs"
-                            >
-                                <span className="w-2 h-2 rounded-full bg-[#D86A33] animate-ping" />
-                                <span className="text-[#D86A33]" aria-hidden="true">✦</span>
-                                <span>{content.topBadge}</span>
-                                <span className="text-[#D86A33]" aria-hidden="true">✦</span>
-                            </div>
-
-                            {/* 2. Display Title with Line Reveal Mask & Accessible Rotating Word */}
+                            {/* 1. Display Title with Line Reveal Mask & Accessible Rotating Word */}
                             <h1 className="text-[2.15rem] leading-[1.08] sm:text-5xl md:text-6xl xl:text-[4.1rem] font-black tracking-tight text-[#5F2142] mb-4 sm:mb-6">
                                 {/* Full accessible title for screen readers */}
                                 <span className="sr-only">{content.accessibleFullTitle}</span>
@@ -518,7 +353,7 @@ export default function HeroSection() {
                                 </span>
                             </h1>
 
-                            {/* 3. Subtitle */}
+                            {/* 2. Subtitle */}
                             <p
                                 ref={subtitleRef}
                                 className="max-w-xl mx-auto lg:mx-0 text-sm sm:text-base md:text-lg text-gray-700 mb-6 sm:mb-8 leading-relaxed font-medium"
@@ -526,7 +361,7 @@ export default function HeroSection() {
                                 {content.subtitle}
                             </p>
 
-                            {/* 4. Primary CTA ("Explorar catálogo") */}
+                            {/* 3. Primary CTA ("Explorar catálogo") */}
                             <div
                                 ref={ctaGroupRef}
                                 className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start"
@@ -547,109 +382,16 @@ export default function HeroSection() {
                                     />
                                 </Link>
                             </div>
-
-                            {/* 5. Trust Pills Row (Above the orange divider line, right below Explorar catálogo) */}
-                            <div
-                                ref={trustRowRef}
-                                className="mt-4 sm:mt-5 pb-4 border-b border-[#FFC99C]/75 flex flex-wrap items-center justify-center lg:justify-start gap-2.5 sm:gap-3"
-                            >
-                                {content.trustPills.map((pill, idx) => (
-                                    <div
-                                        key={idx}
-                                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/90 border border-[#FFC99C]/80 text-xs font-bold text-[#5F2142] shadow-2xs"
-                                    >
-                                        {pill.icon === 'sparkles' && (
-                                            <Sparkles size={13} className="text-[#D86A33] shrink-0" />
-                                        )}
-                                        {pill.icon === 'truck' && (
-                                            <Truck size={13} className="text-[#D86A33] shrink-0" />
-                                        )}
-                                        {pill.icon === 'shield' && (
-                                            <ShieldCheck size={13} className="text-[#D86A33] shrink-0" />
-                                        )}
-                                        <span>{pill.text}</span>
-                                    </div>
-                                ))}
-                            </div>
                         </div>
 
                         {/* ================================================================
-                            RIGHT COLUMN: ATELIER COLLAGE + STICKERS + SURPRISE STAMP
+                            RIGHT COLUMN: ATELIER COLLAGE
                             ================================================================ */}
                         <div className="lg:col-span-5 relative">
                             <div
                                 ref={collageStageRef}
                                 className="relative mx-auto max-w-md lg:max-w-none pt-2 pb-2 sm:py-3 will-change-transform"
                             >
-                                {/* Floating Sticker 1 (Interactive Surprise Stamp: 100% Calidad Boheme) */}
-                                <div
-                                    ref={sticker1Ref}
-                                    className="absolute -top-2 right-2 sm:-top-4 sm:right-4 z-30 will-change-transform"
-                                >
-                                    <div className="relative">
-                                        {/* Particle burst container */}
-                                        <div
-                                            aria-hidden="true"
-                                            className="absolute inset-0 flex items-center justify-center pointer-events-none"
-                                        >
-                                            {particles.map((p) => (
-                                                <span
-                                                    key={p.id}
-                                                    style={{ color: p.color }}
-                                                    className="boheme-surprise-particle absolute text-sm font-black select-none"
-                                                >
-                                                    {p.symbol}
-                                                </span>
-                                            ))}
-                                        </div>
-
-                                        <button
-                                            ref={stampButtonRef}
-                                            type="button"
-                                            onClick={handleQualityStampSurprise}
-                                            aria-label={stickers.qualityStamp.ariaLabel}
-                                            title="¡Tócame para buena onda en tu turno!"
-                                            className="group relative w-24 h-24 sm:w-28 sm:h-28 rounded-full border-2 border-dashed border-[#D86A33] bg-[#FFF4EB] hover:bg-white p-2 flex flex-col items-center justify-center text-center shadow-xl -rotate-6 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#D86A33]/40"
-                                        >
-                                            <span className="text-[9px] sm:text-[10px] font-black text-[#5F2142] uppercase tracking-tight leading-tight">
-                                                {stickers.qualityStamp.topLine}
-                                            </span>
-                                            <span className="text-[#D86A33] font-black text-xs sm:text-sm tracking-tight">
-                                                {stickers.qualityStamp.middleLine}
-                                            </span>
-                                            <span className="text-[9px] sm:text-[10px] font-black text-[#5F2142] uppercase tracking-tight">
-                                                {stickers.qualityStamp.bottomLine}
-                                            </span>
-                                            <span className="mt-0.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#D86A33] text-white text-[9px] font-black shadow-2xs group-hover:scale-110 transition-transform">
-                                                <Heart size={9} className="fill-current" />
-                                                <span>{surpriseCount > 0 ? `+${surpriseCount}` : 'Tócame'}</span>
-                                            </span>
-                                        </button>
-
-                                        {/* Surprise motivational toast */}
-                                        {surpriseToast && (
-                                            <div
-                                                role="status"
-                                                aria-live="polite"
-                                                className="absolute -bottom-11 right-0 w-56 px-3 py-1.5 rounded-2xl bg-[#5F2142] text-white text-[11px] font-bold text-center shadow-xl border border-[#FFC99C] z-40"
-                                            >
-                                                {surpriseToast}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-
-                                {/* Floating Sticker 2: Washi Tape Top-Left */}
-                                <div
-                                    ref={sticker2Ref}
-                                    aria-hidden="true"
-                                    className="absolute top-2 left-2 sm:-left-3 z-20 pointer-events-none will-change-transform"
-                                >
-                                    <div className="washi-tape px-3.5 py-1.5 rounded-md text-[10px] sm:text-xs font-black text-[#5F2142] shadow-md border-l-3 border-[#D86A33]">
-                                        {stickers.washiNote}
-                                    </div>
-                                </div>
-
                                 {/* MAIN SHOWCASE PRODUCT CARD */}
                                 <div
                                     ref={mainCardRef}
@@ -672,11 +414,6 @@ export default function HeroSection() {
                                                     : 'object-cover'
                                             }`}
                                         />
-
-                                        {/* Top-left category pill inside main card */}
-                                        <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-white/95 backdrop-blur-xs border border-[#D86A33]/50 text-[#D86A33] text-[10px] font-black tracking-wider uppercase shadow-xs">
-                                            {visuals.mainCard.badge}
-                                        </span>
 
                                         {/* Bottom overlay info bar */}
                                         <div className="absolute inset-x-3 bottom-3 p-3 rounded-2xl bg-white/95 backdrop-blur-md border border-[#FFC99C]/80 shadow-lg flex items-center justify-between gap-2">
