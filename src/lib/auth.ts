@@ -17,6 +17,7 @@ export interface AdminSession {
     role: 'admin';
     userRole?: string;
     name: string;
+    puedeMantenimiento?: boolean;
 }
 
 /**

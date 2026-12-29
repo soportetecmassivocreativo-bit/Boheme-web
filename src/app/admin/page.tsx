@@ -61,11 +61,14 @@ import {
     EyeOff,
     Shield,
     Key,
-    Camera
+    Camera,
+    Wrench
 } from 'lucide-react';
 import { Product, CATEGORIES, CategoryInfo, getOrderedSections, Order, OrderItem, GORROS_ESPECIALES_SUBCATEGORIES } from '@/lib/db';
 import AdminClientsTab from '@/components/admin/AdminClientsTab';
 import AdminSectionsModal from '@/components/admin/AdminSectionsModal';
+import AdminMaintenanceTab from '@/components/admin/AdminMaintenanceTab';
+import { hasMaintenanceAuthorization } from '@/lib/maintenance';
 import { broadcastSectionsUpdate } from '@/lib/useSections';
 import { parseImages } from '@/lib/utils';
 import { SiteSettings, ExtraPaymentAccount, ExtraPaymentType, AdminUser, AdminUserRole } from '@/lib/settings';
@@ -95,7 +98,7 @@ const PRESET_IMAGES = [
     { label: 'Banner Lifestyle', url: '/hero_bg.png' }
 ];
 
-type AdminTab = 'dashboard' | 'facturado' | 'taller' | 'productos' | 'clientes' | 'reportes' | 'configuracion';
+type AdminTab = 'dashboard' | 'facturado' | 'taller' | 'productos' | 'clientes' | 'reportes' | 'configuracion' | 'mantenimiento';
 
 export default function AdminPage() {
     const router = useRouter();
@@ -258,12 +261,15 @@ export default function AdminPage() {
         email: string;
         name: string;
         userRole?: string;
+        puedeMantenimiento?: boolean;
     }>({
         id: 'user-admin-principal',
         email: 'admin@boheme.com',
         name: 'Administrador Principal BOHEME',
-        userRole: 'super_admin'
+        userRole: 'super_admin',
+        puedeMantenimiento: true
     });
+    const [maintenanceActive, setMaintenanceActive] = useState(false);
     const [isUserModalOpen, setIsUserModalOpen] = useState(false);
     const [editingUserId, setEditingUserId] = useState<string | null>(null);
     const [userFormNombre, setUserFormNombre] = useState('');
@@ -273,6 +279,7 @@ export default function AdminPage() {
     const [userFormCargo, setUserFormCargo] = useState('');
     const [userFormTelefono, setUserFormTelefono] = useState('');
     const [userFormActivo, setUserFormActivo] = useState(true);
+    const [userFormMantenimiento, setUserFormMantenimiento] = useState(true);
     const [showUserPasswords, setShowUserPasswords] = useState<Record<string, boolean>>({});
     const [deleteUserConfirm, setDeleteUserConfirm] = useState<AdminUser | null>(null);
 
@@ -509,15 +516,25 @@ export default function AdminPage() {
 
         // Load Active Admin Session User
         try {
-            const resMe = await fetch('/api/admin/me');
+            const resMe = await fetch('/api/admin/me', { cache: 'no-store' });
             const dataMe = await resMe.json();
             if (dataMe && dataMe.user) {
                 setCurrentUser({
                     id: dataMe.user.id || 'user-admin-principal',
                     email: dataMe.user.email || 'admin@boheme.com',
                     name: dataMe.user.name || 'Administrador Principal BOHEME',
-                    userRole: dataMe.user.userRole || 'super_admin'
+                    userRole: dataMe.user.userRole || 'super_admin',
+                    puedeMantenimiento: Boolean(dataMe.user.puedeMantenimiento)
                 });
+            }
+        } catch {}
+
+        // Load Maintenance Mode Status (for sidebar indicator)
+        try {
+            const resMaint = await fetch('/api/maintenance', { cache: 'no-store' });
+            const dataMaint = await resMaint.json();
+            if (dataMaint && dataMaint.maintenance) {
+                setMaintenanceActive(Boolean(dataMaint.maintenance.enabled));
             }
         } catch {}
     };
@@ -1291,6 +1308,7 @@ export default function AdminPage() {
         setUserFormCargo('');
         setUserFormTelefono('');
         setUserFormActivo(true);
+        setUserFormMantenimiento(false);
         setIsUserModalOpen(true);
     };
 
@@ -1303,6 +1321,7 @@ export default function AdminPage() {
         setUserFormCargo(user.cargo || '');
         setUserFormTelefono(user.telefono || '');
         setUserFormActivo(user.activo !== false);
+        setUserFormMantenimiento(hasMaintenanceAuthorization(user));
         setIsUserModalOpen(true);
     };
 
@@ -1338,7 +1357,8 @@ export default function AdminPage() {
                         rol: userFormRol,
                         cargo: userFormCargo.trim() || undefined,
                         telefono: userFormTelefono.trim() || undefined,
-                        activo: userFormActivo
+                        activo: userFormActivo,
+                        puedeMantenimiento: userFormMantenimiento
                     }
                     : u
             );
@@ -1352,6 +1372,7 @@ export default function AdminPage() {
                 cargo: userFormCargo.trim() || undefined,
                 telefono: userFormTelefono.trim() || undefined,
                 activo: userFormActivo,
+                puedeMantenimiento: userFormMantenimiento,
                 createdAt: new Date().toISOString()
             };
             nextUsers = [...currentUsers, newUser];
@@ -1373,7 +1394,8 @@ export default function AdminPage() {
                     id: editedObj.id,
                     email: editedObj.email,
                     name: editedObj.nombre,
-                    userRole: editedObj.rol
+                    userRole: editedObj.rol,
+                    puedeMantenimiento: hasMaintenanceAuthorization(editedObj)
                 });
                 showToast(`✓ Tu usuario activo (${editedObj.email}) ha sido actualizado`);
             } else {
@@ -2031,6 +2053,38 @@ export default function AdminPage() {
                             <Settings size={16} />
                             <span>Configuraciones</span>
                         </button>
+
+                        {(() => {
+                            const matchedActive = (settings.usuarios || []).find(
+                                (u) =>
+                                    (currentUser.id && u.id === currentUser.id) ||
+                                    u.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()
+                            );
+                            const canAccessMaintenance = matchedActive
+                                ? hasMaintenanceAuthorization(matchedActive)
+                                : Boolean(currentUser.puedeMantenimiento);
+                            if (!canAccessMaintenance) return null;
+                            return (
+                                <button
+                                    onClick={() => { setActiveTab('mantenimiento'); setSidebarOpen(false); }}
+                                    className={`w-full flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all ${
+                                        activeTab === 'mantenimiento'
+                                            ? 'bg-[#5F2142] text-white shadow-md'
+                                            : 'text-gray-600 dark:text-gray-300 hover:bg-[#FFF4EB] dark:hover:bg-white/5'
+                                    }`}
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <Wrench size={16} />
+                                        <span>Mantenimiento</span>
+                                    </div>
+                                    {maintenanceActive && (
+                                        <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black animate-pulse">
+                                            ON
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })()}
                     </nav>
 
                     {/* Live BCV Quick Pill in Sidebar */}
@@ -5469,6 +5523,32 @@ export default function AdminPage() {
                 )}
 
                 {/* ========================================================= */}
+                {/* TAB: MODO MANTENIMIENTO (SOLO ADMINISTRADORES AUTORIZADOS)*/}
+                {/* ========================================================= */}
+                {activeTab === 'mantenimiento' && (() => {
+                    const matchedActive = (settings.usuarios || []).find(
+                        (u) =>
+                            (currentUser.id && u.id === currentUser.id) ||
+                            u.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()
+                    );
+                    const canAccessMaintenance = matchedActive
+                        ? hasMaintenanceAuthorization(matchedActive)
+                        : Boolean(currentUser.puedeMantenimiento);
+                    return (
+                        <AdminMaintenanceTab
+                            isDark={isDark}
+                            isAuthorized={canAccessMaintenance}
+                            users={settings.usuarios || []}
+                            onOpenUsersConfig={() => {
+                                setActiveTab('configuracion');
+                                setConfigSubTab('usuarios');
+                            }}
+                            onStatusChange={(isOn) => setMaintenanceActive(isOn)}
+                        />
+                    );
+                })()}
+
+                {/* ========================================================= */}
                 {/* TAB 4: ÁREA DE CONFIGURACIONES DEL SISTEMA (SIN CÓDIGO)   */}
                 {/* ========================================================= */}
                 {activeTab === 'configuracion' && (
@@ -6464,9 +6544,17 @@ export default function AdminPage() {
                                                                 </td>
 
                                                                 <td className="py-4 px-5">
-                                                                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${roleInfo.color}`}>
-                                                                        {roleInfo.label}
-                                                                    </span>
+                                                                    <div className="flex flex-col items-start gap-1">
+                                                                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${roleInfo.color}`}>
+                                                                            {roleInfo.label}
+                                                                        </span>
+                                                                        {hasMaintenanceAuthorization(u) && (
+                                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 text-[9px] font-black">
+                                                                                <Wrench size={9} />
+                                                                                <span>Autorizado Mantenimiento</span>
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
                                                                 </td>
 
                                                                 <td className="py-4 px-5 text-center">
@@ -8763,6 +8851,25 @@ export default function AdminPage() {
                                     </label>
                                 </div>
                             </div>
+
+                            {/* Autorización para Modo Mantenimiento */}
+                            <label className={`flex items-start gap-2.5 p-3.5 rounded-2xl border cursor-pointer font-bold ${bgSubCard} ${borderDefault}`}>
+                                <input
+                                    type="checkbox"
+                                    checked={userFormMantenimiento}
+                                    onChange={(e) => setUserFormMantenimiento(e.target.checked)}
+                                    className="w-4 h-4 mt-0.5 rounded text-[#D86A33] focus:ring-[#D86A33]"
+                                />
+                                <div>
+                                    <span className="flex items-center gap-1.5 text-gray-800 dark:text-gray-100">
+                                        <Wrench size={13} className="text-[#D86A33]" />
+                                        <span>Autorización de Mantenimiento</span>
+                                    </span>
+                                    <span className="block text-[11px] font-normal text-gray-500 dark:text-gray-400 mt-0.5">
+                                        Permite acceder a la sección Mantenimiento, activar/desactivar el modo mantenimiento y entrar a la tienda mientras esté en mantenimiento.
+                                    </span>
+                                </div>
+                            </label>
 
                             <div className="pt-3 border-t border-gray-100 dark:border-white/10 flex items-center justify-end gap-3 shrink-0">
                                 <button

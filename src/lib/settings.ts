@@ -85,6 +85,7 @@ export interface AdminUser {
     cargo?: string;
     telefono?: string;
     activo: boolean;
+    puedeMantenimiento?: boolean;
     createdAt: string;
 }
 
@@ -165,6 +166,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
             cargo: 'Gerencia & Administración General',
             telefono: '0412-7608158',
             activo: true,
+            puedeMantenimiento: true,
             createdAt: '2026-01-01T00:00:00.000Z'
         },
         {
@@ -176,6 +178,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
             cargo: 'Gerente',
             telefono: '0412-1409976',
             activo: true,
+            puedeMantenimiento: true,
             createdAt: '2026-10-25T23:17:52.817Z'
         }
     ],
