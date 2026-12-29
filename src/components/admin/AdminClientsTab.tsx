@@ -22,7 +22,7 @@ import {
     Package,
 } from 'lucide-react';
 import type { ClientShowcaseItem } from '@/lib/clients';
-import type { Product } from '@/lib/db';
+import { CATEGORIES, type Product } from '@/lib/db';
 import { parseImages } from '@/lib/utils';
 
 interface AdminClientsTabProps {
@@ -30,13 +30,13 @@ interface AdminClientsTabProps {
     products: Product[];
 }
 
-const CATEGORY_LABELS: Record<string, { label: string; href: string }> = {
-    gorros: { label: 'Gorros', href: '/categorias/gorros' },
-    lanyards: { label: 'Lanyards', href: '/categorias/lanyards' },
-    'accesorios-medicos': { label: 'Accesorios', href: '/categorias/accesorios-medicos' },
-    'equipos-medicos': { label: 'Equipos Médicos', href: '/categorias/equipos-medicos' },
-    'productos-personalizados': { label: 'Personalizados', href: '/categorias/productos-personalizados' },
-};
+function getSectionCategoryInfo(slug: string): { label: string; href: string } {
+    const cat = CATEGORIES[slug];
+    return {
+        label: cat?.navLabel || cat?.title || slug || 'Catálogo',
+        href: `/categorias/${slug || 'gorros'}`,
+    };
+}
 
 /** Compress uploaded image client-side so smartphone photos stay fast and lightweight in Turso */
 async function compressImageToDataUrl(file: File, maxDimension = 1000, quality = 0.82): Promise<string> {
@@ -195,10 +195,7 @@ export default function AdminClientsTab({ isDark, products }: AdminClientsTabPro
     };
 
     const handleSelectCatalogProduct = (product: Product) => {
-        const catInfo = CATEGORY_LABELS[product.categoria_slug] || {
-            label: 'Catálogo',
-            href: `/categorias/${product.categoria_slug || 'gorros'}`,
-        };
+        const catInfo = getSectionCategoryInfo(product.categoria_slug);
         const imgs = parseImages(product.image_url);
         const primaryImg = imgs[0] || '/cat_gorros.png';
 
@@ -786,7 +783,7 @@ export default function AdminClientsTab({ isDark, products }: AdminClientsTabPro
                                                                     {prod.name}
                                                                 </div>
                                                                 <div className="text-[10px] text-gray-500">
-                                                                    ${Number(prod.price || 0).toFixed(2)} • {CATEGORY_LABELS[prod.categoria_slug]?.label || prod.categoria_slug}
+                                                                    ${Number(prod.price || 0).toFixed(2)} • {getSectionCategoryInfo(prod.categoria_slug).label}
                                                                 </div>
                                                             </div>
                                                             {isSelected && <Check size={14} className="text-[#D86A33] shrink-0" />}

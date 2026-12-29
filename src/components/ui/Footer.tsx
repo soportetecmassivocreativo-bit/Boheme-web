@@ -1,16 +1,19 @@
+'use client';
+
 import Link from 'next/link';
 import { 
     MapPin, 
     Phone, 
     Mail, 
     MessageCircle, 
-    ShoppingBag, 
-    Sparkles 
+    ShoppingBag
 } from 'lucide-react';
+import { useSections } from '@/lib/useSections';
 
 const WHATSAPP_NUMBER = "584121409976";
 
 export default function Footer() {
+    const sections = useSections();
     return (
         <footer className="bg-[#43142e] text-[#FFF5EE] pt-16 pb-12 border-t border-[#D86A33]/25 relative overflow-hidden">
             {/* Ambient glows with #D86A33 & #FFC99C */}
@@ -80,36 +83,14 @@ export default function Footer() {
                             ★ CATÁLOGO
                         </div>
                         <ul className="space-y-2.5 text-sm text-[#FFF5EE]/80 font-medium">
-                            <li>
-                                <Link href="/categorias/gorros" className="hover:text-[#FFC99C] transition-colors inline-flex items-center gap-1.5 group">
-                                    <span className="text-[#D86A33] text-xs transition-transform group-hover:translate-x-1">✦</span>
-                                    Gorros Quirúrgicos
-                                </Link>
-                            </li>
-                            <li>
-                                <Link href="/categorias/lanyards" className="hover:text-[#FFC99C] transition-colors inline-flex items-center gap-1.5 group">
-                                    <span className="text-[#D86A33] text-xs transition-transform group-hover:translate-x-1">✦</span>
-                                    Lanyards & Portacarnets
-                                </Link>
-                            </li>
-                            <li>
-                                <Link href="/categorias/accesorios-medicos" className="hover:text-[#FFC99C] transition-colors inline-flex items-center gap-1.5 group">
-                                    <span className="text-[#D86A33] text-xs transition-transform group-hover:translate-x-1">✦</span>
-                                    Accesorios
-                                </Link>
-                            </li>
-                            <li>
-                                <Link href="/categorias/equipos-medicos" className="hover:text-[#FFC99C] transition-colors inline-flex items-center gap-1.5 group">
-                                    <span className="text-[#D86A33] text-xs transition-transform group-hover:translate-x-1">✦</span>
-                                    Equipos Médicos
-                                </Link>
-                            </li>
-                            <li>
-                                <Link href="/categorias/productos-personalizados" className="hover:text-[#FFC99C] transition-colors inline-flex items-center gap-1.5 group">
-                                    <span className="text-[#D86A33] text-xs transition-transform group-hover:translate-x-1">✦</span>
-                                    Productos Personalizados
-                                </Link>
-                            </li>
+                            {sections.map((sec) => (
+                                <li key={sec.id}>
+                                    <Link href={`/categorias/${sec.id}`} className="hover:text-[#FFC99C] transition-colors inline-flex items-center gap-1.5 group">
+                                        <span className="text-[#D86A33] text-xs transition-transform group-hover:translate-x-1">✦</span>
+                                        {sec.title}
+                                    </Link>
+                                </li>
+                            ))}
                         </ul>
                     </div>
 

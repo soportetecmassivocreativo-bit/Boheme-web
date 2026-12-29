@@ -4,15 +4,17 @@ import Link from 'next/link';
 import { ShoppingCart, Menu, X, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useCartStore } from '@/lib/store';
+import { useSections } from '@/lib/useSections';
 
 export default function Navbar() {
     const [isOpen, setIsOpen] = useState(false);
     const { items, toggleCart } = useCartStore();
+    const sections = useSections();
 
     return (
         <nav className="fixed top-0 left-0 w-full z-50 bg-white/95 backdrop-blur-md border-b border-gray-100 shadow-sm">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex justify-between items-center h-16 sm:h-20">
+                <div className="flex justify-between items-center h-16 sm:h-20 gap-3">
                     {/* Logo styled in #5F2142 -> Lleva al inicio del sitio web */}
                     <div className="flex-shrink-0 flex items-center">
                         <Link href="/" onClick={() => setIsOpen(false)} className="flex items-center group" title="Ir al inicio">
@@ -24,17 +26,21 @@ export default function Navbar() {
                         </Link>
                     </div>
 
-                    {/* Desktop & Tablet Navigation Links (Secciones de Productos) */}
-                    <div className="hidden md:flex md:space-x-5 lg:space-x-8 items-center">
-                        <Link href="/categorias/gorros" className="text-[#5F2142] hover:text-[#D86A33] transition-colors font-bold text-xs lg:text-base whitespace-nowrap">Gorros</Link>
-                        <Link href="/categorias/lanyards" className="text-[#5F2142] hover:text-[#D86A33] transition-colors font-bold text-xs lg:text-base whitespace-nowrap">Lanyards</Link>
-                        <Link href="/categorias/accesorios-medicos" className="text-[#5F2142] hover:text-[#D86A33] transition-colors font-bold text-xs lg:text-base whitespace-nowrap">Accesorios</Link>
-                        <Link href="/categorias/equipos-medicos" className="text-[#5F2142] hover:text-[#D86A33] transition-colors font-bold text-xs lg:text-base whitespace-nowrap">Equipos</Link>
-                        <Link href="/categorias/productos-personalizados" className="text-[#5F2142] hover:text-[#D86A33] transition-colors font-bold text-xs lg:text-base whitespace-nowrap">Personalizados</Link>
+                    {/* Desktop & Tablet Navigation Links (Secciones de Productos dinámicas) */}
+                    <div className="hidden md:flex items-center gap-4 lg:gap-6 overflow-x-auto scrollbar-none py-1">
+                        {sections.map((sec) => (
+                            <Link
+                                key={sec.id}
+                                href={`/categorias/${sec.id}`}
+                                className="text-[#5F2142] hover:text-[#D86A33] transition-colors font-bold text-xs lg:text-[15px] whitespace-nowrap shrink-0"
+                            >
+                                {sec.navLabel || sec.title}
+                            </Link>
+                        ))}
                     </div>
 
                     {/* Actions: Admin Access, Cart & Mobile Menu */}
-                    <div className="flex items-center space-x-2 sm:space-x-3">
+                    <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
                         <Link
                             href="/admin/login"
                             onClick={() => setIsOpen(false)}
@@ -69,12 +75,17 @@ export default function Navbar() {
 
             {/* Mobile Menu (Secciones de Productos + Acceso Admin) */}
             {isOpen && (
-                <div className="md:hidden bg-white border-t border-gray-100 py-4 px-5 space-y-2 shadow-xl animate-fadeIn">
-                    <Link href="/categorias/gorros" onClick={() => setIsOpen(false)} className="block text-[#5F2142] hover:text-[#D86A33] hover:bg-[#FFF9F5] font-bold py-2.5 px-3 rounded-xl transition-colors">Gorros</Link>
-                    <Link href="/categorias/lanyards" onClick={() => setIsOpen(false)} className="block text-[#5F2142] hover:text-[#D86A33] hover:bg-[#FFF9F5] font-bold py-2.5 px-3 rounded-xl transition-colors">Lanyards</Link>
-                    <Link href="/categorias/accesorios-medicos" onClick={() => setIsOpen(false)} className="block text-[#5F2142] hover:text-[#D86A33] hover:bg-[#FFF9F5] font-bold py-2.5 px-3 rounded-xl transition-colors">Accesorios</Link>
-                    <Link href="/categorias/equipos-medicos" onClick={() => setIsOpen(false)} className="block text-[#5F2142] hover:text-[#D86A33] hover:bg-[#FFF9F5] font-bold py-2.5 px-3 rounded-xl transition-colors">Equipos</Link>
-                    <Link href="/categorias/productos-personalizados" onClick={() => setIsOpen(false)} className="block text-[#5F2142] hover:text-[#D86A33] hover:bg-[#FFF9F5] font-bold py-2.5 px-3 rounded-xl transition-colors">Personalizados</Link>
+                <div className="md:hidden bg-white border-t border-gray-100 py-4 px-5 space-y-2 shadow-xl animate-fadeIn max-h-[75vh] overflow-y-auto">
+                    {sections.map((sec) => (
+                        <Link
+                            key={sec.id}
+                            href={`/categorias/${sec.id}`}
+                            onClick={() => setIsOpen(false)}
+                            className="block text-[#5F2142] hover:text-[#D86A33] hover:bg-[#FFF9F5] font-bold py-2.5 px-3 rounded-xl transition-colors"
+                        >
+                            {sec.navLabel || sec.title}
+                        </Link>
+                    ))}
                     <div className="pt-2 mt-2 border-t border-gray-100">
                         <Link
                             href="/admin/login"

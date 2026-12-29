@@ -9,7 +9,15 @@ export interface Subcategory {
 export interface CategoryInfo {
     id: string;
     title: string;
+    navLabel?: string;
     description: string;
+    subtitle?: string;
+    tag?: string;
+    priceNote?: string;
+    icon?: string;
+    image?: string;
+    order?: number;
+    isSystem?: boolean;
     subcategories: Subcategory[];
 }
 
@@ -108,11 +116,90 @@ export function isEphemeralStockItem(p: { categoria_slug?: string; subcategoria_
 }
 
 // Category Configuration mapped exactly to production slug URLs
-export const CATEGORIES: Record<string, CategoryInfo> = {
+export const DEFAULT_SECTION_METADATA: Record<string, Omit<CategoryInfo, 'subcategories'>> = {
     'gorros': {
         id: 'gorros',
         title: 'Gorros Quirúrgicos',
+        navLabel: 'Gorros',
         description: 'Explora nuestra colección de gorros quirúrgicos diseñados para brindarte confort y estilo en tu labor diaria.',
+        subtitle: '100% Algodón • Frescos',
+        tag: '★ TOP VENTAS',
+        priceNote: 'Desde $8',
+        icon: '🧢',
+        image: '/cat_gorros.png',
+        order: 0,
+        isSystem: true
+    },
+    'lanyards': {
+        id: 'lanyards',
+        title: 'Lanyards',
+        navLabel: 'Lanyards',
+        description: 'Explora nuestra colección de lanyards diseñados para brindarte confort y estilo en tu labor diaria.',
+        subtitle: 'Sublimados • Con Broche',
+        tag: '★ PERSONALIZADOS',
+        priceNote: 'Desde $3',
+        icon: '🎀',
+        image: '/cat_accesorios.png',
+        order: 1,
+        isSystem: true
+    },
+    'accesorios-medicos': {
+        id: 'accesorios-medicos',
+        title: 'Accesorios',
+        navLabel: 'Accesorios',
+        description: 'Explora nuestra colección de accesorios diseñados para brindarte confort y estilo en tu labor diaria.',
+        subtitle: 'Tijeras, pines & koalas',
+        tag: '★ ESENCIALES',
+        priceNote: 'Desde $2',
+        icon: '🩺',
+        image: '/cat_accesorios.png',
+        order: 2,
+        isSystem: true
+    },
+    'equipos-medicos': {
+        id: 'equipos-medicos',
+        title: 'Equipos Médicos',
+        navLabel: 'Equipos',
+        description: 'Explora nuestra colección de equipos médicos diseñados para brindarte confort y estilo en tu labor diaria.',
+        subtitle: 'Estetoscopios & tensión',
+        tag: '★ PRECISIÓN',
+        priceNote: 'Garantizados',
+        icon: '⚡',
+        image: '/cat_equipos.png',
+        order: 3,
+        isSystem: true
+    },
+    'productos-personalizados': {
+        id: 'productos-personalizados',
+        title: 'Productos Personalizados',
+        navLabel: 'Personalizados',
+        description: 'Explora nuestra colección de productos personalizados diseñados para brindarte confort y estilo en tu labor diaria.',
+        subtitle: 'Con tu nombre & diseño',
+        tag: '★ A TU MEDIDA',
+        priceNote: 'Exclusivos',
+        icon: '✨',
+        image: '/cat_accesorios.png',
+        order: 4,
+        isSystem: true
+    },
+    'papeleria': {
+        id: 'papeleria',
+        title: 'Papelería',
+        navLabel: 'Papelería',
+        description: 'Explora nuestra colección de papelería diseñada para darle color, orden y estilo a tu jornada diaria.',
+        subtitle: 'Agendas, libretas & notas',
+        tag: '★ PAPELERÍA',
+        priceNote: 'Explorar',
+        icon: '📓',
+        image: '/cat_accesorios.png',
+        order: 5,
+        isSystem: false
+    }
+};
+
+export const CATEGORIES: Record<string, CategoryInfo> = {
+    'gorros': {
+        ...DEFAULT_SECTION_METADATA['gorros'],
         subcategories: [
             { id: 70, name: 'Stock', subcategories: [] },
             { id: 73, name: 'Básicos', subcategories: [] },
@@ -122,9 +209,7 @@ export const CATEGORIES: Record<string, CategoryInfo> = {
         ]
     },
     'lanyards': {
-        id: 'lanyards',
-        title: 'Lanyards',
-        description: 'Explora nuestra colección de lanyards diseñados para brindarte confort y estilo en tu labor diaria.',
+        ...DEFAULT_SECTION_METADATA['lanyards'],
         subcategories: [
             { id: 5, name: 'Lanyards en stock', subcategories: [] },
             { id: 6, name: 'Lanyards personalizados', subcategories: [] },
@@ -133,9 +218,7 @@ export const CATEGORIES: Record<string, CategoryInfo> = {
         ]
     },
     'accesorios-medicos': {
-        id: 'accesorios-medicos',
-        title: 'Accesorios',
-        description: 'Explora nuestra colección de accesorios diseñados para brindarte confort y estilo en tu labor diaria.',
+        ...DEFAULT_SECTION_METADATA['accesorios-medicos'],
         subcategories: [
             { id: 10, name: 'Calculadoras' },
             { id: 201, name: 'Atomizadores' },
@@ -144,18 +227,32 @@ export const CATEGORIES: Record<string, CategoryInfo> = {
         ]
     },
     'equipos-medicos': {
-        id: 'equipos-medicos',
-        title: 'Equipos médicos',
-        description: 'Explora nuestra colección de equipos médicos diseñados para brindarte confort y estilo en tu labor diaria.',
+        ...DEFAULT_SECTION_METADATA['equipos-medicos'],
         subcategories: []
     },
     'productos-personalizados': {
-        id: 'productos-personalizados',
-        title: 'Productos personalizados',
-        description: 'Explora nuestra colección de productos personalizados diseñados para brindarte confort y estilo en tu labor diaria.',
+        ...DEFAULT_SECTION_METADATA['productos-personalizados'],
+        subcategories: []
+    },
+    'papeleria': {
+        ...DEFAULT_SECTION_METADATA['papeleria'],
         subcategories: []
     }
 };
+
+export function getOrderedSections(source: Record<string, CategoryInfo> = CATEGORIES): CategoryInfo[] {
+    return Object.values(source).sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+}
+
+export function slugifySectionTitle(title: string): string {
+    return title
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48);
+}
 
 export function getSubcategoryName(categoriaSlug: string, subcategoriaId?: number): string {
     loadCategoriesFromDisk(false);
@@ -1949,6 +2046,25 @@ function loadProductsFromDisk(force = false) {
     }
 }
 
+function hydrateCategoryInfo(slug: string, raw: Partial<CategoryInfo>, fallbackOrder: number): CategoryInfo {
+    const def = DEFAULT_SECTION_METADATA[slug];
+    const title = (raw.title || def?.title || slug).trim();
+    return {
+        id: slug,
+        title,
+        navLabel: (raw.navLabel || def?.navLabel || title).trim(),
+        description: raw.description || def?.description || `Explora nuestra colección de ${title.toLowerCase()} diseñada para acompañarte en tu jornada diaria.`,
+        subtitle: raw.subtitle || def?.subtitle || 'Diseños exclusivos Boheme',
+        tag: raw.tag || def?.tag || `★ ${title.toUpperCase()}`,
+        priceNote: raw.priceNote || def?.priceNote || 'Explorar',
+        icon: raw.icon || def?.icon || '✨',
+        image: raw.image || def?.image || '/cat_accesorios.png',
+        order: typeof raw.order === 'number' ? raw.order : (def?.order ?? fallbackOrder),
+        isSystem: typeof raw.isSystem === 'boolean' ? raw.isSystem : Boolean(def?.isSystem),
+        subcategories: Array.isArray(raw.subcategories) ? raw.subcategories : []
+    };
+}
+
 export function loadCategoriesFromDisk(force = false) {
     const fs = getFsModule();
     if (!fs) return;
@@ -1962,22 +2078,28 @@ export function loadCategoriesFromDisk(force = false) {
             }
             lastCategoriesMtimeMs = stat.mtimeMs;
             const data = fs.readFileSync(CATEGORIES_FILE, 'utf-8');
-            const parsed: Record<string, Subcategory[]> = JSON.parse(data);
+            const parsed: Record<string, Subcategory[] | CategoryInfo> = JSON.parse(data);
             if (parsed && typeof parsed === 'object') {
                 let needsResave = false;
-                for (const [slug, storedSubcats] of Object.entries(parsed)) {
-                    if (CATEGORIES[slug] && Array.isArray(storedSubcats)) {
-                        let cleaned = storedSubcats;
-                        if (slug === 'accesorios-medicos') {
-                            cleaned = storedSubcats
-                                .filter(s => s.id === 10 || s.id > 200)
-                                .map(s => (s.id === 10 ? { ...s, name: 'Calculadoras' } : s));
-                            if (cleaned.length !== storedSubcats.length) needsResave = true;
-                        } else if (slug === 'equipos-medicos' || slug === 'productos-personalizados') {
-                            cleaned = storedSubcats.filter(s => s.id > 200);
-                            if (cleaned.length !== storedSubcats.length) needsResave = true;
+                let idx = Object.keys(CATEGORIES).length;
+                for (const [slug, storedValue] of Object.entries(parsed)) {
+                    if (Array.isArray(storedValue)) {
+                        // Legacy disk format: Record<string, Subcategory[]>
+                        if (CATEGORIES[slug]) {
+                            let cleaned = storedValue;
+                            if (slug === 'accesorios-medicos') {
+                                cleaned = storedValue
+                                    .filter(s => s.id === 10 || s.id > 200)
+                                    .map(s => (s.id === 10 ? { ...s, name: 'Calculadoras' } : s));
+                                if (cleaned.length !== storedValue.length) needsResave = true;
+                            } else if (slug === 'equipos-medicos' || slug === 'productos-personalizados') {
+                                cleaned = storedValue.filter(s => s.id > 200);
+                                if (cleaned.length !== storedValue.length) needsResave = true;
+                            }
+                            CATEGORIES[slug].subcategories = cleaned;
                         }
-                        CATEGORIES[slug].subcategories = cleaned;
+                    } else if (storedValue && typeof storedValue === 'object') {
+                        CATEGORIES[slug] = hydrateCategoryInfo(slug, storedValue, idx++);
                     }
                 }
                 if (needsResave) {
@@ -1995,11 +2117,7 @@ function scheduleSaveCategoriesToDisk() {
     const fs = getFsModule();
     if (!fs) return;
     try {
-        const snapshot: Record<string, Subcategory[]> = {};
-        for (const [slug, cat] of Object.entries(CATEGORIES)) {
-            snapshot[slug] = cat.subcategories;
-        }
-        const payload = JSON.stringify(snapshot, null, 2);
+        const payload = JSON.stringify(CATEGORIES, null, 2);
         fs.writeFileSync(CATEGORIES_FILE, payload, 'utf-8');
         try {
             const stat = fs.statSync(CATEGORIES_FILE);
@@ -2012,7 +2130,7 @@ function scheduleSaveCategoriesToDisk() {
 }
 
 export async function addCustomSubcategory(sectionSlug: string, name: string): Promise<Subcategory | null> {
-    loadCategoriesFromDisk(true);
+    await syncCategoriesFromTurso(true);
     const normalized = normalizeCategorySlug(sectionSlug);
     const cat = CATEGORIES[normalized];
     if (!cat) return null;
@@ -2037,13 +2155,14 @@ export async function addCustomSubcategory(sectionSlug: string, name: string): P
 
     cat.subcategories.push(newSub);
     scheduleSaveCategoriesToDisk();
+    await saveCategoriesToTurso();
     invalidateProductsCache();
     return newSub;
 }
 
 export async function deleteCustomSubcategory(sectionSlug: string, subcategoryId: number): Promise<boolean> {
-    loadCategoriesFromDisk(true);
-    loadProductsFromDisk(true);
+    await syncCategoriesFromTurso(true);
+    await syncProductsFromTurso(true);
     const normalized = normalizeCategorySlug(sectionSlug);
     const cat = CATEGORIES[normalized];
     if (!cat) return false;
@@ -2061,13 +2180,140 @@ export async function deleteCustomSubcategory(sectionSlug: string, subcategoryId
         }
         if (productsUpdated) {
             scheduleSaveProductsToDisk();
+            await saveProductsToTurso();
         }
         scheduleSaveCategoriesToDisk();
-        saveCategoriesToTurso().catch(() => {});
+        await saveCategoriesToTurso();
         invalidateProductsCache();
         return true;
     }
     return false;
+}
+
+export interface SectionInput {
+    title: string;
+    navLabel?: string;
+    description?: string;
+    subtitle?: string;
+    tag?: string;
+    priceNote?: string;
+    icon?: string;
+    image?: string;
+}
+
+export async function createSection(input: SectionInput): Promise<CategoryInfo | null> {
+    await syncCategoriesFromTurso(true);
+    const title = String(input.title || '').trim();
+    if (!title) return null;
+
+    const baseSlug = slugifySectionTitle(title) || `seccion-${Date.now()}`;
+    let slug = baseSlug;
+    let suffix = 2;
+    while (CATEGORIES[slug]) {
+        slug = `${baseSlug}-${suffix++}`;
+    }
+
+    const existingOrders = Object.values(CATEGORIES).map(c => c.order ?? 0);
+    const nextOrder = existingOrders.length > 0 ? Math.max(...existingOrders) + 1 : 0;
+
+    const navLabel = String(input.navLabel || title).trim() || title;
+    const newSection: CategoryInfo = {
+        id: slug,
+        title,
+        navLabel,
+        description: String(input.description || '').trim() || `Explora nuestra colección de ${title.toLowerCase()} diseñada para brindarte confort y estilo en tu labor diaria.`,
+        subtitle: String(input.subtitle || '').trim() || 'Diseños exclusivos Boheme',
+        tag: String(input.tag || '').trim() || `★ ${navLabel.toUpperCase()}`,
+        priceNote: String(input.priceNote || '').trim() || 'Explorar',
+        icon: String(input.icon || '').trim() || '✨',
+        image: String(input.image || '').trim() || '/cat_accesorios.png',
+        order: nextOrder,
+        isSystem: false,
+        subcategories: []
+    };
+
+    CATEGORIES[slug] = newSection;
+    scheduleSaveCategoriesToDisk();
+    await saveCategoriesToTurso();
+    invalidateProductsCache();
+    return newSection;
+}
+
+export async function updateSection(slugParam: string, updates: Partial<SectionInput>): Promise<CategoryInfo | null> {
+    await syncCategoriesFromTurso(true);
+    const slug = normalizeCategorySlug(slugParam);
+    const existing = CATEGORIES[slug];
+    if (!existing) return null;
+
+    const nextTitle = updates.title !== undefined ? String(updates.title).trim() : existing.title;
+    if (!nextTitle) return null;
+
+    // If title changed and caller didn't explicitly supply a different navLabel, keep navLabel synced when it previously matched title (or update if provided)
+    let nextNavLabel = existing.navLabel || existing.title;
+    if (updates.navLabel !== undefined && String(updates.navLabel).trim()) {
+        nextNavLabel = String(updates.navLabel).trim();
+    } else if (updates.title !== undefined) {
+        nextNavLabel = nextTitle;
+    }
+
+    const updated: CategoryInfo = {
+        ...existing,
+        title: nextTitle,
+        navLabel: nextNavLabel,
+        description: updates.description !== undefined && String(updates.description).trim()
+            ? String(updates.description).trim()
+            : existing.description,
+        subtitle: updates.subtitle !== undefined ? String(updates.subtitle).trim() : existing.subtitle,
+        tag: updates.tag !== undefined && String(updates.tag).trim() ? String(updates.tag).trim() : existing.tag,
+        priceNote: updates.priceNote !== undefined && String(updates.priceNote).trim() ? String(updates.priceNote).trim() : existing.priceNote,
+        icon: updates.icon !== undefined && String(updates.icon).trim() ? String(updates.icon).trim() : existing.icon,
+        image: updates.image !== undefined && String(updates.image).trim() ? String(updates.image).trim() : existing.image
+    };
+
+    CATEGORIES[slug] = updated;
+    scheduleSaveCategoriesToDisk();
+    await saveCategoriesToTurso();
+    invalidateProductsCache();
+    return updated;
+}
+
+export async function reorderSections(orderedSlugs: string[]): Promise<CategoryInfo[]> {
+    await syncCategoriesFromTurso(true);
+    let idx = 0;
+    const seen = new Set<string>();
+    for (const rawSlug of orderedSlugs) {
+        const slug = normalizeCategorySlug(rawSlug);
+        if (CATEGORIES[slug] && !seen.has(slug)) {
+            CATEGORIES[slug].order = idx++;
+            seen.add(slug);
+        }
+    }
+    for (const [slug, cat] of Object.entries(CATEGORIES)) {
+        if (!seen.has(slug)) {
+            cat.order = idx++;
+        }
+    }
+    scheduleSaveCategoriesToDisk();
+    await saveCategoriesToTurso();
+    return getOrderedSections();
+}
+
+export async function deleteSection(slugParam: string): Promise<{ deleted: boolean; error?: string }> {
+    await syncCategoriesFromTurso(true);
+    const slug = normalizeCategorySlug(slugParam);
+    const existing = CATEGORIES[slug];
+    if (!existing) {
+        return { deleted: false, error: 'Sección no encontrada.' };
+    }
+    if (existing.isSystem) {
+        return { deleted: false, error: 'Las secciones base del sistema no se pueden eliminar, pero puedes editar su nombre.' };
+    }
+
+    delete CATEGORIES[slug];
+    scheduleSaveCategoriesToDisk();
+    await saveCategoriesToTurso();
+    invalidateProductsCache();
+    return { deleted: true };
 }
 
 // --- TURSO CLOUD DATABASE PERSISTENCE ---
@@ -2212,9 +2458,39 @@ export async function syncCategoriesFromTurso(force = false): Promise<void> {
         const { getAppState, setAppState } = await import('@/lib/turso');
         const tursoCats = await getAppState<Record<string, CategoryInfo>>('boheme_categories');
         if (tursoCats && typeof tursoCats === 'object' && Object.keys(tursoCats).length > 0) {
-            for (const [slug, cat] of Object.entries(tursoCats)) {
-                CATEGORIES[slug] = cat;
+            const entries = Object.entries(tursoCats);
+            const hasOrderMetadata = entries.some(([, c]) => typeof c?.order === 'number');
+            let needsSaveBack = !hasOrderMetadata;
+
+            const hydratedMap: Record<string, CategoryInfo> = {};
+            let fallbackIdx = 0;
+            for (const [slug, cat] of entries) {
+                hydratedMap[slug] = hydrateCategoryInfo(slug, cat, fallbackIdx++);
             }
+
+            // One-time upgrade migration: ensure 'papeleria' is seeded when migrating from old 5-section payload
+            if (!hasOrderMetadata && !hydratedMap['papeleria']) {
+                hydratedMap['papeleria'] = {
+                    ...DEFAULT_SECTION_METADATA['papeleria'],
+                    subcategories: []
+                };
+                needsSaveBack = true;
+            }
+
+            // Replace keys of CATEGORIES in place so deleted custom sections don't linger
+            for (const existingKey of Object.keys(CATEGORIES)) {
+                if (!hydratedMap[existingKey]) {
+                    delete CATEGORIES[existingKey];
+                }
+            }
+            for (const [slug, hydrated] of Object.entries(hydratedMap)) {
+                CATEGORIES[slug] = hydrated;
+            }
+
+            if (needsSaveBack) {
+                await setAppState('boheme_categories', CATEGORIES);
+            }
+
             categoriesTursoLoaded = true;
             lastCategoriesTursoSync = now;
             scheduleSaveCategoriesToDisk();

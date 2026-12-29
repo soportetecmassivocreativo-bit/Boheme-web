@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
     CATEGORIES,
-    loadCategoriesFromDisk,
+    getOrderedSections,
+    syncCategoriesFromTurso,
     addCustomSubcategory,
     deleteCustomSubcategory,
     normalizeCategorySlug
@@ -11,9 +12,9 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET() {
-    loadCategoriesFromDisk(true);
+    await syncCategoriesFromTurso(true);
     return NextResponse.json(
-        { categories: CATEGORIES },
+        { categories: CATEGORIES, sections: getOrderedSections() },
         { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );
 }

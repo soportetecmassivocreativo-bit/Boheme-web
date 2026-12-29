@@ -63,8 +63,10 @@ import {
     Key,
     Camera
 } from 'lucide-react';
-import { Product, CATEGORIES, Order, OrderItem, GORROS_ESPECIALES_SUBCATEGORIES } from '@/lib/db';
+import { Product, CATEGORIES, CategoryInfo, getOrderedSections, Order, OrderItem, GORROS_ESPECIALES_SUBCATEGORIES } from '@/lib/db';
 import AdminClientsTab from '@/components/admin/AdminClientsTab';
+import AdminSectionsModal from '@/components/admin/AdminSectionsModal';
+import { broadcastSectionsUpdate } from '@/lib/useSections';
 import { parseImages } from '@/lib/utils';
 import { SiteSettings, ExtraPaymentAccount, ExtraPaymentType, AdminUser, AdminUserRole } from '@/lib/settings';
 import {
@@ -86,15 +88,6 @@ import {
     getStageInfo
 } from '@/lib/workshop';
 
-// Sections without "TODOS"
-const SECTIONS = [
-    { slug: 'gorros', label: 'Gorros Quirúrgicos', icon: '🧢' },
-    { slug: 'lanyards', label: 'Lanyards & Cintas', icon: '🎀' },
-    { slug: 'accesorios-medicos', label: 'Accesorios', icon: '🩺' },
-    { slug: 'equipos-medicos', label: 'Equipos Médicos', icon: '⚡' },
-    { slug: 'productos-personalizados', label: 'Productos Personalizados', icon: '✨' }
-];
-
 const PRESET_IMAGES = [
     { label: 'Gorro Quirúrgico', url: '/cat_gorros.png' },
     { label: 'Accesorios & Lanyards', url: '/cat_accesorios.png' },
@@ -106,6 +99,20 @@ type AdminTab = 'dashboard' | 'facturado' | 'taller' | 'productos' | 'clientes' 
 
 export default function AdminPage() {
     const router = useRouter();
+
+    // Dynamic Sections State (Synced with Turso)
+    const [sectionsList, setSectionsList] = useState<CategoryInfo[]>(() => getOrderedSections(CATEGORIES));
+    const [sectionsModalState, setSectionsModalState] = useState<{
+        open: boolean;
+        editingSlug?: string | null;
+        createMode?: boolean;
+    }>({ open: false });
+
+    const SECTIONS = sectionsList.map((s) => ({
+        slug: s.id,
+        label: s.title,
+        icon: s.icon || '✨'
+    }));
 
     // Dark Mode state
     const [isDark, setIsDark] = useState<boolean>(false);
@@ -444,18 +451,30 @@ export default function AdminPage() {
             setLoadingProducts(false);
         }
 
-        // Load Dynamic Categories
+        // Load Dynamic Categories & Sections
         try {
             const resC = await fetch('/api/admin/categories', { cache: 'no-store' });
             const dataC = await resC.json();
             if (dataC && dataC.categories) {
+                const incomingCats = dataC.categories as Record<string, CategoryInfo>;
+                // Sync keys in CATEGORIES in place so new sections & renamed titles work immediately
+                for (const key of Object.keys(CATEGORIES)) {
+                    if (!incomingCats[key]) {
+                        delete CATEGORIES[key];
+                    }
+                }
                 const nextMap: Record<string, { id: number; name: string; subcategories?: string[] }[]> = {};
-                for (const [slug, catObj] of Object.entries(dataC.categories as Record<string, any>)) {
-                    if (CATEGORIES[slug] && Array.isArray(catObj.subcategories)) {
-                        CATEGORIES[slug].subcategories = catObj.subcategories;
+                for (const [slug, catObj] of Object.entries(incomingCats)) {
+                    CATEGORIES[slug] = catObj;
+                    if (Array.isArray(catObj.subcategories)) {
                         nextMap[slug] = catObj.subcategories;
                     }
                 }
+                const ordered = Array.isArray(dataC.sections) && dataC.sections.length > 0
+                    ? (dataC.sections as CategoryInfo[])
+                    : getOrderedSections(CATEGORIES);
+                setSectionsList(ordered);
+                broadcastSectionsUpdate(ordered);
                 setCategoriesMap(prev => ({ ...prev, ...nextMap }));
                 setCategoriesVersion(v => v + 1);
             }
@@ -3655,20 +3674,31 @@ export default function AdminPage() {
                                     </p>
                                 </div>
 
-                                <button
-                                    onClick={() => openCreateProductModal(activeSubcategory !== 'all' ? Number(activeSubcategory) : undefined)}
-                                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#D86A33] hover:bg-[#c25925] text-white font-black text-xs sm:text-sm transition-all hover:scale-105 shadow-md shadow-[#D86A33]/25"
-                                >
-                                    <Plus size={16} />
-                                    <span>
-                                        + Nuevo en {currentCatInfo?.title}
-                                        {selectedSubcatObj ? ` (${selectedSubcatObj.name})` : ''}
-                                    </span>
-                                </button>
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setSectionsModalState({ open: true, editingSlug: null, createMode: false })}
+                                        className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full border ${borderDefault} ${bgCard} text-[#5F2142] dark:text-[#FFC99C] hover:border-[#D86A33] font-black text-xs sm:text-sm transition-all shadow-2xs cursor-pointer`}
+                                    >
+                                        <Layers size={15} className="text-[#D86A33]" />
+                                        <span>Gestionar Secciones</span>
+                                    </button>
+
+                                    <button
+                                        onClick={() => openCreateProductModal(activeSubcategory !== 'all' ? Number(activeSubcategory) : undefined)}
+                                        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#D86A33] hover:bg-[#c25925] text-white font-black text-xs sm:text-sm transition-all hover:scale-105 shadow-md shadow-[#D86A33]/25 cursor-pointer"
+                                    >
+                                        <Plus size={16} />
+                                        <span>
+                                            + Nuevo en {currentCatInfo?.title}
+                                            {selectedSubcatObj ? ` (${selectedSubcatObj.name})` : ''}
+                                        </span>
+                                    </button>
+                                </div>
                             </div>
 
-                            {/* Section Selector Buttons (NO "TODOS") */}
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                            {/* Section Selector Buttons (Dinámicos + Editar nombre + Nueva Sección) */}
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
                                 {SECTIONS.map((sec) => {
                                     const isSelected = activeSection === sec.slug;
                                     const count = products.filter(p => p.categoria_slug === sec.slug).length;
@@ -3676,30 +3706,67 @@ export default function AdminPage() {
                                         products.some(p => p.categoria_slug === sec.slug && Number(p.subcategoria_id) === sc.id)
                                     ).length;
                                     return (
-                                        <button
+                                        <div
                                             key={sec.slug}
-                                            onClick={() => {
-                                                setActiveSection(sec.slug);
-                                                setActiveSubcategory('all');
-                                            }}
-                                            className={`p-3.5 rounded-2xl border text-left transition-all ${
+                                            className={`relative group rounded-2xl border transition-all ${
                                                 isSelected
-                                                    ? 'bg-[#5F2142] text-white border-[#5F2142] shadow-md scale-105'
+                                                    ? 'bg-[#5F2142] text-white border-[#5F2142] shadow-md scale-[1.02]'
                                                     : `${bgCard} ${borderDefault} text-gray-700 dark:text-gray-300 hover:border-[#D86A33]`
                                             }`}
                                         >
-                                            <div className="text-lg mb-1">{sec.icon}</div>
-                                            <div className="font-black text-xs leading-tight line-clamp-1">{sec.label}</div>
-                                            <div className={`text-[10px] mt-0.5 font-bold ${isSelected ? 'text-[#FFC99C]' : 'text-gray-400'}`}>
-                                                {count} productos • {secSubcatsCount} categorías
-                                            </div>
-                                        </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setActiveSection(sec.slug);
+                                                    setActiveSubcategory('all');
+                                                }}
+                                                className="w-full p-3.5 pr-9 text-left cursor-pointer"
+                                            >
+                                                <div className="text-lg mb-1">{sec.icon}</div>
+                                                <div className="font-black text-xs leading-tight line-clamp-1">{sec.label}</div>
+                                                <div className={`text-[10px] mt-0.5 font-bold ${isSelected ? 'text-[#FFC99C]' : 'text-gray-400'}`}>
+                                                    {count} productos • {secSubcatsCount} cat.
+                                                </div>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setSectionsModalState({ open: true, editingSlug: sec.slug, createMode: false });
+                                                }}
+                                                title={`Editar nombre de ${sec.label}`}
+                                                className={`absolute top-2.5 right-2.5 p-1.5 rounded-lg transition-all cursor-pointer ${
+                                                    isSelected
+                                                        ? 'bg-white/15 hover:bg-white/25 text-[#FFC99C]'
+                                                        : 'bg-gray-100 dark:bg-white/10 hover:bg-[#D86A33] text-gray-500 hover:text-white'
+                                                }`}
+                                            >
+                                                <Edit2 size={12} />
+                                            </button>
+                                        </div>
                                     );
                                 })}
+
+                                {/* Quick "+ Nueva Sección" Card */}
+                                <button
+                                    type="button"
+                                    onClick={() => setSectionsModalState({ open: true, editingSlug: null, createMode: true })}
+                                    className={`p-3.5 rounded-2xl border-2 border-dashed ${borderDefault} hover:border-[#D86A33] ${bgSubCard} text-left transition-all flex flex-col justify-center items-start gap-1 group cursor-pointer`}
+                                >
+                                    <div className="w-7 h-7 rounded-xl bg-[#D86A33]/15 text-[#D86A33] group-hover:bg-[#D86A33] group-hover:text-white flex items-center justify-center transition-colors">
+                                        <Plus size={15} />
+                                    </div>
+                                    <div className="font-black text-xs text-[#5F2142] dark:text-[#FFC99C] leading-tight">
+                                        Nueva Sección
+                                    </div>
+                                    <div className="text-[10px] text-gray-400 font-bold">
+                                        Agregar a la tienda
+                                    </div>
+                                </button>
                             </div>
 
                             {/* Subcategories / Categorías Especificadas de la Sección Activa */}
-                            {(subcats.length > 0 || activeSection === 'accesorios-medicos' || activeSection === 'equipos-medicos' || activeSection === 'productos-personalizados') && (
+                            {(subcats.length > 0 || (activeSection !== 'gorros' && activeSection !== 'lanyards')) && (
                                 <div className={`p-4 rounded-3xl ${bgCard} border ${borderDefault} shadow-xs space-y-3`}>
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div className="flex items-center gap-2">
@@ -3712,7 +3779,7 @@ export default function AdminPage() {
                                             <span className="text-[11px] text-gray-400 font-medium">
                                                 Filtra los productos creados o selecciona una categoría para crear uno nuevo
                                             </span>
-                                            {(activeSection === 'accesorios-medicos' || activeSection === 'equipos-medicos' || activeSection === 'productos-personalizados') && (
+                                            {(activeSection !== 'gorros' && activeSection !== 'lanyards') && (
                                                 <button
                                                     type="button"
                                                     onClick={() => setShowCreateCatInput(prev => !prev)}
@@ -3725,7 +3792,7 @@ export default function AdminPage() {
                                         </div>
                                     </div>
 
-                                    {(activeSection === 'accesorios-medicos' || activeSection === 'equipos-medicos' || activeSection === 'productos-personalizados') && showCreateCatInput && (
+                                    {(activeSection !== 'gorros' && activeSection !== 'lanyards') && showCreateCatInput && (
                                         <form
                                             onSubmit={(e) => handleCreateAccesorioCategory(e, false)}
                                             className={`p-3 rounded-2xl ${bgSubCard} border ${borderDefault} flex flex-col sm:flex-row items-stretch sm:items-center gap-2`}
@@ -3921,9 +3988,9 @@ export default function AdminPage() {
                                         + Crear Producto en {selectedSubcatObj ? selectedSubcatObj.name : currentCatInfo?.title}
                                     </button>
                                 </div>
-                                ) : (activeSection === 'accesorios-medicos' || activeSection === 'equipos-medicos' || activeSection === 'productos-personalizados') ? (
+                                ) : (activeSection !== 'gorros' && activeSection !== 'lanyards') ? (
                                     <div className="space-y-6">
-                                        {/* Todos los accesorios, equipos médicos o productos personalizados disponibles juntos */}
+                                        {/* Todos los productos disponibles de esta sección juntos */}
                                         <div className={`rounded-3xl ${bgCard} border ${borderDefault} shadow-xs overflow-hidden transition-all`}>
                                             <div className="px-6 py-4 border-b border-gray-100 dark:border-white/10 bg-gray-50/60 dark:bg-white/3 flex flex-wrap items-center justify-between gap-3">
                                                 <div className="flex flex-wrap items-center gap-2">
@@ -3931,11 +3998,7 @@ export default function AdminPage() {
                                                         {currentCatInfo?.title}
                                                     </span>
                                                     <h3 className="font-black text-sm sm:text-base text-[#5F2142] dark:text-[#FFC99C]">
-                                                        {activeSection === 'equipos-medicos'
-                                                            ? 'Todos los Equipos Médicos Disponibles'
-                                                            : activeSection === 'productos-personalizados'
-                                                                ? 'Todos los Productos Personalizados Disponibles'
-                                                                : 'Todos los Accesorios Disponibles'}
+                                                        Todos los productos en {currentCatInfo?.title}
                                                     </h3>
                                                     <span className="px-2.5 py-0.5 rounded-full bg-[#D86A33]/10 text-[#D86A33] text-xs font-black">
                                                         {sectionProducts.length} {sectionProducts.length === 1 ? 'producto' : 'productos'}
@@ -3945,16 +4008,10 @@ export default function AdminPage() {
                                                 <button
                                                     type="button"
                                                     onClick={() => openCreateProductModal(activeSubcategory !== 'all' ? Number(activeSubcategory) : undefined)}
-                                                    className="px-3.5 py-1.5 rounded-xl bg-[#D86A33] hover:bg-[#c25925] text-white text-[11px] font-black inline-flex items-center gap-1 shadow-2xs transition-all"
+                                                    className="px-3.5 py-1.5 rounded-xl bg-[#D86A33] hover:bg-[#c25925] text-white text-[11px] font-black inline-flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
                                                 >
                                                     <Plus size={13} />
-                                                    <span>
-                                                        {activeSection === 'equipos-medicos'
-                                                            ? '+ Nuevo Equipo Médico'
-                                                            : activeSection === 'productos-personalizados'
-                                                                ? '+ Nuevo Producto Personalizado'
-                                                                : '+ Nuevo Accesorio'}
-                                                    </span>
+                                                    <span>+ Nuevo en {currentCatInfo?.title}</span>
                                                 </button>
                                             </div>
 
@@ -7155,13 +7212,13 @@ export default function AdminPage() {
                             })()}
 
                             {/* Dynamic Category / Subcategory of the Section */}
-                            {CATEGORIES[formCategory] && (CATEGORIES[formCategory].subcategories.length > 0 || formCategory === 'accesorios-medicos' || formCategory === 'equipos-medicos' || formCategory === 'productos-personalizados') && (
+                            {CATEGORIES[formCategory] && (CATEGORIES[formCategory].subcategories.length > 0 || (formCategory !== 'gorros' && formCategory !== 'lanyards')) && (
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between gap-2">
                                         <label className="block font-black text-gray-700 dark:text-gray-300 uppercase">
                                             Categoría de {CATEGORIES[formCategory]?.title}
                                         </label>
-                                        {(formCategory === 'accesorios-medicos' || formCategory === 'equipos-medicos' || formCategory === 'productos-personalizados') && (
+                                        {(formCategory !== 'gorros' && formCategory !== 'lanyards') && (
                                             <button
                                                 type="button"
                                                 onClick={() => setShowCreateCatInput(prev => !prev)}
@@ -7173,7 +7230,7 @@ export default function AdminPage() {
                                         )}
                                     </div>
 
-                                    {(formCategory === 'accesorios-medicos' || formCategory === 'equipos-medicos' || formCategory === 'productos-personalizados') && showCreateCatInput && (
+                                    {(formCategory !== 'gorros' && formCategory !== 'lanyards') && showCreateCatInput && (
                                         <div className={`p-2.5 rounded-2xl ${bgSubCard} border ${borderDefault} flex items-center gap-2`}>
                                             <input
                                                 type="text"
@@ -8769,6 +8826,40 @@ export default function AdminPage() {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {/* MODAL: GESTIONAR SECCIONES DE LA TIENDA (CREAR / EDITAR NOMBRES / REORDENAR) */}
+            {sectionsModalState.open && (
+                <AdminSectionsModal
+                    key={`${sectionsModalState.editingSlug || 'list'}-${sectionsModalState.createMode ? 'create' : 'view'}`}
+                    isOpen={sectionsModalState.open}
+                    isDark={isDark}
+                    sections={sectionsList}
+                    initialEditingSlug={sectionsModalState.editingSlug}
+                    initialCreateMode={sectionsModalState.createMode}
+                    productCounts={sectionsList.reduce<Record<string, number>>((acc, sec) => {
+                        acc[sec.id] = products.filter((p) => p.categoria_slug === sec.id).length;
+                        return acc;
+                    }, {})}
+                    onClose={() => setSectionsModalState({ open: false })}
+                    onSectionsChanged={(nextSections, nextCategories) => {
+                        for (const key of Object.keys(CATEGORIES)) {
+                            if (!nextCategories[key]) {
+                                delete CATEGORIES[key];
+                            }
+                        }
+                        for (const [slug, catObj] of Object.entries(nextCategories)) {
+                            CATEGORIES[slug] = catObj;
+                        }
+                        setSectionsList(nextSections);
+                        broadcastSectionsUpdate(nextSections);
+                        setCategoriesVersion((v) => v + 1);
+                        if (!nextCategories[activeSection] && nextSections.length > 0) {
+                            setActiveSection(nextSections[0].id);
+                            setActiveSubcategory('all');
+                        }
+                    }}
+                />
             )}
         </div>
     );

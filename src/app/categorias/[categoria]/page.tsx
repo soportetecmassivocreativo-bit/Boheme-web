@@ -3,7 +3,7 @@ import ProductCard from '@/components/ui/ProductCard';
 import CatalogSearchBar from '@/components/ui/CatalogSearchBar';
 import SubcategorySlider from '@/components/ui/SubcategorySlider';
 import Footer from '@/components/ui/Footer';
-import { fetchCategoryProducts, CATEGORIES, loadCategoriesFromDisk, normalizeCategorySlug, GORROS_ESPECIALES_SUBCATEGORIES } from '@/lib/db';
+import { fetchCategoryProducts, CATEGORIES, syncCategoriesFromTurso, normalizeCategorySlug, GORROS_ESPECIALES_SUBCATEGORIES } from '@/lib/db';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Layers, Sparkles } from 'lucide-react';
@@ -26,7 +26,7 @@ interface PageProps {
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-    loadCategoriesFromDisk(true);
+    await syncCategoriesFromTurso(true);
     const { categoria } = await params;
     const normalized = normalizeCategorySlug(categoria);
     const category = CATEGORIES[normalized];
@@ -42,7 +42,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function CategoriaPage({ params, searchParams }: PageProps) {
-    loadCategoriesFromDisk(true);
+    await syncCategoriesFromTurso(true);
     const { categoria } = await params;
     const { subcategoria, especial, buscar, pagina, por_pagina } = await searchParams;
 
@@ -139,7 +139,7 @@ export default async function CategoriaPage({ params, searchParams }: PageProps)
                 {/* Search Bar by Description & Name in all Ecommerce Sections */}
                 <CatalogSearchBar categoryTitle={category.title} initialQuery={buscar || ''} />
 
-                {/* Subcategories Filter Bar (Only shown when the section has subcategories and is not Accesorios / Equipos Médicos / Productos Personalizados) */}
+                {/* Subcategories Filter Bar (Shown for Gorros, Lanyards, and any custom section that has subcategories) */}
                 {normalizedCategoria !== 'accesorios-medicos' && normalizedCategoria !== 'equipos-medicos' && normalizedCategoria !== 'productos-personalizados' && category.subcategories.length > 0 && (
                     <SubcategorySlider
                         categoria={categoria}
@@ -160,8 +160,8 @@ export default async function CategoriaPage({ params, searchParams }: PageProps)
                             Estamos preparando nuevos diseños increíbles para esta categoría.
                         </p>
                     </div>
-                ) : (normalizedCategoria === 'accesorios-medicos' || normalizedCategoria === 'equipos-medicos' || normalizedCategoria === 'productos-personalizados') ? (
-                    /* Accesorios, Equipos médicos y Productos personalizados: Todos los productos disponibles juntos en una sola vista */
+                ) : (normalizedCategoria === 'accesorios-medicos' || normalizedCategoria === 'equipos-medicos' || normalizedCategoria === 'productos-personalizados' || category.subcategories.length === 0) ? (
+                    /* Accesorios, Equipos médicos, Productos personalizados y secciones sin subcategorías: Todos juntos en una sola vista */
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6 lg:gap-8">
                         {products.map((product) => (
                             <ProductCard key={product.id} product={product} />
