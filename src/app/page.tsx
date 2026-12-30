@@ -3,6 +3,7 @@ import HeroSection from '@/components/ui/HeroSection';
 import MarqueeTicker from '@/components/ui/MarqueeTicker';
 import HomeCatalogSection from '@/components/ui/HomeCatalogSection';
 import ClientsShowcaseSection from '@/components/ui/ClientsShowcaseSection';
+import InstagramInviteBanner from '@/components/ui/InstagramInviteBanner';
 import AboutSection from '@/components/ui/AboutSection';
 import Footer from '@/components/ui/Footer';
 import { getHomeConfig } from '@/lib/homeConfig';
@@ -32,6 +33,9 @@ export default async function Home() {
 
             {/* 3. Nuestros Clientes (Comunidad Boheme - Auto-adaptable) */}
             <ClientsShowcaseSection initialClients={initialClients} />
+
+            {/* 3.5. Invitación a Instagram oficial @boheme_creaciones */}
+            <InstagramInviteBanner variant="banner" />
 
             {/* 4. Infinite Reverse Marquee in Orange (Identical to top marquee) */}
             <MarqueeTicker variant="orange" reverse={true} items={homeConfig.marqueeItems} />

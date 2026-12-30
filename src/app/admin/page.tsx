@@ -387,7 +387,7 @@ export default function AdminPage() {
             nombreTienda: 'BOHEME',
             telefonoWhatsapp: '584121409976',
             mensajeWhatsappIntro: '¡Hola! He formalizado mi pedido en la web de BOHEME.',
-            instagram: '@boheme_ve',
+            instagram: '@boheme_creaciones',
             direccionFisica: 'Municipio Miranda (Coro) y Municipio Colina (La Vela), Estado Falcón, Venezuela',
             monedaPrincipal: 'USD'
         },

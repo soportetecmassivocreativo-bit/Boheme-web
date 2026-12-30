@@ -1,5 +1,6 @@
 import Navbar from '@/components/ui/Navbar';
 import AboutSection from '@/components/ui/AboutSection';
+import InstagramInviteBanner from '@/components/ui/InstagramInviteBanner';
 import Footer from '@/components/ui/Footer';
 import Link from 'next/link';
 import type { Metadata } from 'next';
@@ -64,6 +65,9 @@ export default function NosotrosPage() {
                     </div>
                 </div>
             </section>
+
+            {/* Invitación a Instagram oficial */}
+            <InstagramInviteBanner variant="banner" />
 
             {/* Footer */}
             <Footer />

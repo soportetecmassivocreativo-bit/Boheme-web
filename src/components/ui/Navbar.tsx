@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useCartStore } from '@/lib/store';
 import type { CategoryInfo } from '@/lib/db';
 import { useSections } from '@/lib/useSections';
+import { BOHEME_INSTAGRAM_URL, BOHEME_INSTAGRAM_HANDLE } from './InstagramInviteBanner';
 
 interface NavbarProps {
     initialSections?: CategoryInfo[];
@@ -44,8 +45,22 @@ export default function Navbar({ initialSections }: NavbarProps = {}) {
                         ))}
                     </div>
 
-                    {/* Actions: Admin Access, Cart & Mobile Menu */}
+                    {/* Actions: Instagram, Admin Access, Cart & Mobile Menu */}
                     <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+                        <a
+                            href={BOHEME_INSTAGRAM_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#FFF9F5] hover:bg-gradient-to-tr hover:from-[#F58529] hover:via-[#DD2A7B] hover:to-[#8134AF] text-[#5F2142] hover:text-white border border-[#FFC99C]/80 hover:border-transparent transition-all duration-200 shadow-2xs"
+                            aria-label={`Visitar Instagram ${BOHEME_INSTAGRAM_HANDLE}`}
+                            title={`Síguenos en Instagram ${BOHEME_INSTAGRAM_HANDLE}`}
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                                <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                            </svg>
+                        </a>
                         <Link
                             href="/admin/login"
                             onClick={() => setIsOpen(false)}
@@ -91,7 +106,21 @@ export default function Navbar({ initialSections }: NavbarProps = {}) {
                             {sec.navLabel || sec.title}
                         </Link>
                     ))}
-                    <div className="pt-2 mt-2 border-t border-gray-100">
+                    <div className="pt-2 mt-2 border-t border-gray-100 space-y-2">
+                        <a
+                            href={BOHEME_INSTAGRAM_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => setIsOpen(false)}
+                            className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#5F2142] via-[#8134AF] to-[#D86A33] text-white font-extrabold text-sm transition-opacity hover:opacity-95 shadow-sm"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                                <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                            </svg>
+                            <span>Visitar Instagram {BOHEME_INSTAGRAM_HANDLE}</span>
+                        </a>
                         <Link
                             href="/admin/login"
                             onClick={() => setIsOpen(false)}

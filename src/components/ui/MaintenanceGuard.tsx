@@ -14,6 +14,7 @@ import {
 import type { MaintenanceConfig } from '@/lib/maintenance';
 import CartDrawer from './CartDrawer';
 import WhatsAppButton from './WhatsAppButton';
+import { BOHEME_INSTAGRAM_URL, BOHEME_INSTAGRAM_HANDLE } from './InstagramInviteBanner';
 
 interface MaintenanceGuardProps {
     initialMaintenance: MaintenanceConfig;
@@ -136,25 +137,40 @@ export default function MaintenanceGuard({
                             </div>
                         )}
 
-                        {/* WhatsApp Contact CTA (optional) */}
-                        {maintenance.showWhatsappContact && (
-                            <div className="pt-2 flex flex-col items-center gap-2">
-                                <p className="text-xs text-gray-500 font-medium">
-                                    ¿Necesitas atención o información mientras volvemos?
-                                </p>
+                        {/* Contact CTAs: WhatsApp & Official Instagram */}
+                        <div className="pt-2 flex flex-col items-center gap-2.5">
+                            <p className="text-xs text-gray-500 font-medium">
+                                ¿Necesitas atención o quieres ver nuestras novedades mientras volvemos?
+                            </p>
+                            <div className="flex flex-wrap items-center justify-center gap-2.5">
+                                {maintenance.showWhatsappContact && (
+                                    <a
+                                        href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                                            '¡Hola BOHEME! Vi que la tienda está en mantenimiento y quería hacer una consulta.'
+                                        )}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs sm:text-sm font-black shadow-lg shadow-[#25D366]/25 transition-all hover:-translate-y-0.5"
+                                    >
+                                        <MessageCircle size={16} />
+                                        <span>WhatsApp</span>
+                                    </a>
+                                )}
                                 <a
-                                    href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
-                                        '¡Hola BOHEME! Vi que la tienda está en mantenimiento y quería hacer una consulta.'
-                                    )}`}
+                                    href={BOHEME_INSTAGRAM_URL}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs sm:text-sm font-black shadow-lg shadow-[#25D366]/25 transition-all hover:-translate-y-0.5"
+                                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#5F2142] via-[#8134AF] to-[#D86A33] hover:opacity-95 text-white text-xs sm:text-sm font-black shadow-lg shadow-[#5F2142]/20 transition-all hover:-translate-y-0.5"
                                 >
-                                    <MessageCircle size={17} />
-                                    <span>Escríbenos por WhatsApp</span>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                                        <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                                        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                                        <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                                    </svg>
+                                    <span>{BOHEME_INSTAGRAM_HANDLE}</span>
                                 </a>
                             </div>
-                        )}
+                        </div>
 
                         {/* Discrete Authorized Admin Access Link */}
                         <div className="pt-5 border-t border-[#FFC99C]/50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">

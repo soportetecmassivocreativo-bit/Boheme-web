@@ -2,6 +2,7 @@ import Navbar from '@/components/ui/Navbar';
 import ProductCard from '@/components/ui/ProductCard';
 import CatalogSearchBar from '@/components/ui/CatalogSearchBar';
 import SubcategorySlider from '@/components/ui/SubcategorySlider';
+import InstagramInviteBanner from '@/components/ui/InstagramInviteBanner';
 import Footer from '@/components/ui/Footer';
 import { fetchCategoryProducts, CATEGORIES, getOrderedSections, syncCategoriesFromTurso, normalizeCategorySlug, GORROS_ESPECIALES_SUBCATEGORIES } from '@/lib/db';
 import { getSiteSettings } from '@/lib/settings';
@@ -280,6 +281,8 @@ export default async function CategoriaPage({ params, searchParams }: PageProps)
                         </div>
                     </div>
                 )}
+                {/* Invitación a visitar nuestro Instagram oficial en todas las secciones */}
+                <InstagramInviteBanner variant="strip" sectionTitle={category.title} />
             </div>
 
             {/* Footer */}

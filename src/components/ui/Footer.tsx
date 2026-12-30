@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { CategoryInfo } from '@/lib/db';
 import { useSections } from '@/lib/useSections';
+import { BOHEME_INSTAGRAM_URL, BOHEME_INSTAGRAM_HANDLE } from './InstagramInviteBanner';
 
 const WHATSAPP_NUMBER = "584121409976";
 
@@ -60,11 +61,12 @@ export default function Footer({ initialSections }: FooterProps = {}) {
                                 <MessageCircle size={18} />
                             </a>
                             <a 
-                                href="https://instagram.com" 
+                                href={BOHEME_INSTAGRAM_URL}
                                 target="_blank" 
                                 rel="noopener noreferrer"
                                 className="w-11 h-11 rounded-full bg-[#5F2142] border border-[#FFC99C]/40 flex items-center justify-center text-[#D86A33] hover:text-[#5F2142] hover:bg-[#FFC99C] hover:border-[#FFC99C] hover:rotate-6 transition-all duration-300 shadow-md hover:scale-110"
-                                aria-label="Instagram"
+                                aria-label={`Instagram ${BOHEME_INSTAGRAM_HANDLE}`}
+                                title={`Visitar Instagram ${BOHEME_INSTAGRAM_HANDLE}`}
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <rect width="20" height="20" x="2" y="2" rx="5" ry="5"></rect>
@@ -152,6 +154,20 @@ export default function Footer({ initialSections }: FooterProps = {}) {
                             >
                                 <Phone size={18} className="text-[#FFC99C] shrink-0 group-hover:scale-110 transition-transform" />
                                 <span>WhatsApp: +58 412-1409976</span>
+                            </a>
+
+                            <a 
+                                href={BOHEME_INSTAGRAM_URL}
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-3 hover:text-[#FFC99C] transition-colors group"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[#D86A33] shrink-0 group-hover:scale-110 transition-transform">
+                                    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                                    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                                    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                                </svg>
+                                <span>Instagram: {BOHEME_INSTAGRAM_HANDLE}</span>
                             </a>
 
                             <div className="flex items-center gap-3">
