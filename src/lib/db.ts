@@ -1030,12 +1030,16 @@ export interface PaginationMeta {
 
 let cachedRemoteProducts: Product[] | null = null;
 let lastProductsCacheTime = 0;
-const PRODUCTS_CACHE_TTL_MS = 30000; // 30s RAM cache to absorb 100+ simultaneous visitors
+const PRODUCTS_CACHE_TTL_MS = 3000; // 3s RAM cache: absorbs concurrent bursts while reflecting Admin edits immediately
 let inflightProductsPromise: Promise<Product[]> | null = null;
+
+const categoryProductsCache = new Map<string, { products: Product[]; timestamp: number }>();
+const inflightCategoryPromises = new Map<string, Promise<Product[]>>();
 
 export function invalidateProductsCache() {
     cachedRemoteProducts = null;
     lastProductsCacheTime = 0;
+    categoryProductsCache.clear();
 }
 
 async function executeWithTimeout<T>(promise: Promise<T>, timeoutMs = 1500): Promise<T> {
@@ -1085,59 +1089,123 @@ function mapRowToProduct(row: any): Product {
 }
 
 /**
- * Single-flight + TTL cached fetch of all catalog products.
- * If 100 users hit the site simultaneously, only 1 DB query executes; all 100 get an instant response.
+ * Single-flight + short TTL cached fetch of all catalog products (lightweight manifest URLs).
+ * Uses relational Turso `CatalogProducts` table when configured (zero giant JSON blobs).
  */
-async function getOrFetchCatalogProducts(): Promise<Product[]> {
+async function getOrFetchCatalogProducts(force = false): Promise<Product[]> {
     loadCategoriesFromDisk(false);
-    loadProductsFromDisk(false);
     await syncCategoriesFromTurso(false);
-    await syncProductsFromTurso(false);
     const now = Date.now();
 
-    if (isSupabaseConfigured() && supabase && !isCircuitOpen()) {
-        if (cachedRemoteProducts && (now - lastProductsCacheTime < PRODUCTS_CACHE_TTL_MS)) {
-            return cachedRemoteProducts.map(enrichProductWithCategoryName);
-        }
+    if (!force && cachedRemoteProducts && (now - lastProductsCacheTime < PRODUCTS_CACHE_TTL_MS)) {
+        return cachedRemoteProducts.map(enrichProductWithCategoryName);
+    }
 
-        if (inflightProductsPromise) {
-            return inflightProductsPromise;
-        }
-
-        inflightProductsPromise = (async () => {
-            try {
-                const { data, error } = await executeWithTimeout(
-                    supabase.from('products').select('*') as unknown as Promise<any>,
-                    1500
-                );
-                if (error) {
-                    tripCircuit(error);
-                } else if (data && data.length > 0) {
-                    const mapped = data.map(mapRowToProduct).map(enrichProductWithCategoryName);
-                    cachedRemoteProducts = mapped;
-                    lastProductsCacheTime = Date.now();
-                    return mapped;
-                }
-            } catch (error) {
-                tripCircuit(error);
-            } finally {
-                inflightProductsPromise = null;
-            }
-            const fallback = MOCK_PRODUCTS.map(enrichProductWithCategoryName);
-            cachedRemoteProducts = fallback;
-            lastProductsCacheTime = Date.now();
-            return fallback;
-        })();
-
+    if (!force && inflightProductsPromise) {
         return inflightProductsPromise;
     }
 
-    const activeLocalProducts = MOCK_PRODUCTS
-        .filter(p => !(isEphemeralStockItem(p) && p.stock !== undefined && Number(p.stock) <= 0))
-        .map(enrichProductWithCategoryName);
-    cachedRemoteProducts = activeLocalProducts;
-    lastProductsCacheTime = now;
-    return activeLocalProducts;
+    let fetchTask: Promise<Product[]> | null = null;
+    fetchTask = (async () => {
+        try {
+            const turso = await import('@/lib/turso');
+            if (turso.isTursoConfigured()) {
+                await ensureCatalogProductsTableSeeded();
+                const res = await turso.listCatalogProductsLight();
+                if (res.ok) {
+                    const active = res.products
+                        .filter(p => !(isEphemeralStockItem(p) && p.stock !== undefined && Number(p.stock) <= 0))
+                        .map(enrichProductWithCategoryName);
+                    MOCK_PRODUCTS = active;
+                    cachedRemoteProducts = active;
+                    lastProductsCacheTime = Date.now();
+                    return active;
+                }
+            }
+
+            if (isSupabaseConfigured() && supabase && !isCircuitOpen()) {
+                try {
+                    const { data, error } = await executeWithTimeout(
+                        supabase.from('products').select('*') as unknown as Promise<any>,
+                        1500
+                    );
+                    if (error) {
+                        tripCircuit(error);
+                    } else if (data && data.length > 0) {
+                        const mapped = data.map(mapRowToProduct).map(enrichProductWithCategoryName);
+                        cachedRemoteProducts = mapped;
+                        lastProductsCacheTime = Date.now();
+                        return mapped;
+                    }
+                } catch (error) {
+                    tripCircuit(error);
+                }
+            }
+
+            loadProductsFromDisk(false);
+            const activeLocalProducts = MOCK_PRODUCTS
+                .filter(p => !(isEphemeralStockItem(p) && p.stock !== undefined && Number(p.stock) <= 0))
+                .map(enrichProductWithCategoryName);
+            cachedRemoteProducts = activeLocalProducts;
+            lastProductsCacheTime = Date.now();
+            return activeLocalProducts;
+        } finally {
+            if (inflightProductsPromise === fetchTask) {
+                inflightProductsPromise = null;
+            }
+        }
+    })();
+
+    if (!force) {
+        inflightProductsPromise = fetchTask;
+    }
+    return fetchTask;
+}
+
+/**
+ * Fast per-category query: fetches ONLY the requested section from Turso CatalogProducts
+ * without downloading unrelated categories or base64 image blobs.
+ */
+async function getOrFetchProductsForCategory(normalizedSlug: string): Promise<Product[]> {
+    const now = Date.now();
+    const cached = categoryProductsCache.get(normalizedSlug);
+    if (cached && (now - cached.timestamp < PRODUCTS_CACHE_TTL_MS)) {
+        return cached.products.map(enrichProductWithCategoryName);
+    }
+
+    const inflight = inflightCategoryPromises.get(normalizedSlug);
+    if (inflight) {
+        return inflight;
+    }
+
+    let task: Promise<Product[]> | null = null;
+    task = (async () => {
+        try {
+            const turso = await import('@/lib/turso');
+            if (turso.isTursoConfigured()) {
+                await ensureCatalogProductsTableSeeded();
+                const res = await turso.listCatalogProductsLight(normalizedSlug);
+                if (res.ok) {
+                    const active = res.products
+                        .filter(p => !(isEphemeralStockItem(p) && p.stock !== undefined && Number(p.stock) <= 0))
+                        .map(enrichProductWithCategoryName);
+                    categoryProductsCache.set(normalizedSlug, { products: active, timestamp: Date.now() });
+                    return active;
+                }
+            }
+            const catalog = await getOrFetchCatalogProducts(false);
+            const inCat = catalog.filter(p => normalizeCategorySlug(p.categoria_slug) === normalizedSlug);
+            categoryProductsCache.set(normalizedSlug, { products: inCat, timestamp: Date.now() });
+            return inCat;
+        } finally {
+            if (inflightCategoryPromises.get(normalizedSlug) === task) {
+                inflightCategoryPromises.delete(normalizedSlug);
+            }
+        }
+    })();
+
+    inflightCategoryPromises.set(normalizedSlug, task);
+    return task;
 }
 
 function quickImageVersionHash(str: string): string {
@@ -1195,6 +1263,7 @@ export async function fetchCategoryProducts(
     pagination: PaginationMeta;
 }> {
     loadCategoriesFromDisk(false);
+    await syncCategoriesFromTurso(false);
     const normalizedSlug = normalizeCategorySlug(categorySlug);
     const category = CATEGORIES[normalizedSlug] || null;
     const page = Math.max(1, Number(options?.page) || 1);
@@ -1219,8 +1288,7 @@ export async function fetchCategoryProducts(
         };
     }
 
-    const catalog = await getOrFetchCatalogProducts();
-    const allInCategory = catalog.filter(p => normalizeCategorySlug(p.categoria_slug) === normalizedSlug);
+    const allInCategory = await getOrFetchProductsForCategory(normalizedSlug);
 
     // Precompute counts per subcategory in O(N)
     const subcategoryCounts: Record<number, number> = {};
@@ -1290,8 +1358,8 @@ export async function fetchCategoryProducts(
     };
 }
 
-export async function fetchAllProducts(): Promise<Product[]> {
-    const all = await getOrFetchCatalogProducts();
+export async function fetchAllProducts(force = false): Promise<Product[]> {
+    const all = await getOrFetchCatalogProducts(force);
     return [...all].sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
 }
 
@@ -1302,7 +1370,7 @@ export async function fetchPaginatedProducts(options?: {
     subcategoria_id?: number;
     search?: string;
 }): Promise<{ products: Product[]; pagination: PaginationMeta }> {
-    const all = await getOrFetchCatalogProducts();
+    const all = await getOrFetchCatalogProducts(false);
     let filtered = all;
 
     if (options?.categoria_slug && options.categoria_slug !== 'all') {
@@ -1351,20 +1419,25 @@ export async function fetchPaginatedProducts(options?: {
 }
 
 export async function fetchProductById(id: string): Promise<Product | null> {
+    const turso = await import('@/lib/turso');
+    if (turso.isTursoConfigured()) {
+        await ensureCatalogProductsTableSeeded();
+        const row = await turso.getCatalogProductLightById(id);
+        return row ? enrichProductWithCategoryName(row) : null;
+    }
     const catalog = await getOrFetchCatalogProducts();
     return catalog.find(p => p.id === id) || null;
 }
 
 export async function createProduct(productData: Omit<Product, 'id'> & { id?: string }): Promise<Product> {
     await syncCategoriesFromTurso(false);
-    await syncProductsFromTurso(true);
     const newProduct: Product = {
         id: productData.id || `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         name: productData.name,
         description: productData.description || '',
         price: Number(productData.price) || 0,
         image_url: productData.image_url || '/cat_gorros.png',
-        categoria_slug: productData.categoria_slug,
+        categoria_slug: normalizeCategorySlug(productData.categoria_slug),
         subcategoria_id: productData.subcategoria_id ? Number(productData.subcategoria_id) : undefined,
         subcategoria_especial: productData.subcategoria_especial || undefined,
         type_color: productData.type_color,
@@ -1375,36 +1448,108 @@ export async function createProduct(productData: Omit<Product, 'id'> & { id?: st
         disponible: productData.disponible !== undefined ? Boolean(productData.disponible) : true
     };
 
+    const enrichedNew = enrichProductWithCategoryName(newProduct);
+
+    const turso = await import('@/lib/turso');
+    if (turso.isTursoConfigured()) {
+        const ready = await ensureCatalogProductsTableSeeded();
+        if (!ready) {
+            throw new Error('No se pudo verificar la tabla de productos en la base de datos. Intenta de nuevo.');
+        }
+        // Atomic single-row INSERT: cannot touch or overwrite any other product
+        const saved = await turso.insertCatalogProduct(enrichedNew);
+        const enrichedSaved = enrichProductWithCategoryName(saved);
+        MOCK_PRODUCTS = [enrichedSaved, ...MOCK_PRODUCTS.filter(p => p.id !== enrichedSaved.id)];
+        invalidateProductsCache();
+        return enrichedSaved;
+    }
+
     if (isSupabaseConfigured() && supabase && !isCircuitOpen()) {
         try {
             const { data, error } = await executeWithTimeout(
-                supabase.from('products').insert([newProduct]).select().single() as unknown as Promise<any>,
+                supabase.from('products').insert([enrichedNew]).select().single() as unknown as Promise<any>,
                 2000
             );
             if (error) {
                 tripCircuit(error);
             } else if (data) {
-                newProduct.id = String(data.id);
+                enrichedNew.id = String(data.id);
             }
         } catch (error) {
             tripCircuit(error);
         }
     }
 
-    // Always keep local in-memory catalog updated & invalidate cache
-    const enrichedNew = enrichProductWithCategoryName(newProduct);
     MOCK_PRODUCTS.unshift(enrichedNew);
     invalidateProductsCache();
     scheduleSaveProductsToDisk();
-    await saveProductsToTurso();
     return enrichedNew;
 }
 
 export async function updateProduct(id: string, updates: Partial<Product>): Promise<Product | null> {
     await syncCategoriesFromTurso(false);
-    await syncProductsFromTurso(true);
-    const existingIndex = MOCK_PRODUCTS.findIndex(p => p.id === id);
 
+    const turso = await import('@/lib/turso');
+    if (turso.isTursoConfigured()) {
+        const ready = await ensureCatalogProductsTableSeeded();
+        if (!ready) {
+            throw new Error('No se pudo verificar la tabla de productos en la base de datos. Intenta de nuevo.');
+        }
+        const existingLight = await turso.getCatalogProductLightById(id);
+        if (!existingLight) return null;
+
+        const nextSlug = normalizeCategorySlug(updates.categoria_slug || existingLight.categoria_slug);
+        const nextSubId =
+            'subcategoria_id' in updates
+                ? (updates.subcategoria_id && Number(updates.subcategoria_id) > 0 ? Number(updates.subcategoria_id) : undefined)
+                : existingLight.subcategoria_id;
+        const nextStock =
+            updates.stock !== undefined ? Number(updates.stock) : existingLight.stock;
+
+        const candidateForEphemeral = {
+            categoria_slug: nextSlug,
+            subcategoria_id: nextSubId,
+            stock: nextStock,
+        };
+        if (isEphemeralStockItem(candidateForEphemeral) && nextStock !== undefined && nextStock <= 0) {
+            await turso.deleteCatalogProductRow(id);
+            MOCK_PRODUCTS = MOCK_PRODUCTS.filter(p => p.id !== id);
+            invalidateProductsCache();
+            return { ...existingLight, ...updates, stock: nextStock };
+        }
+
+        const enrichedCandidate = enrichProductWithCategoryName({
+            ...existingLight,
+            ...updates,
+            categoria_slug: nextSlug,
+            subcategoria_id: nextSubId,
+        });
+
+        const safeUpdates: Partial<Product> = {
+            ...updates,
+            categoria_slug: nextSlug,
+            subcategoria_nombre: enrichedCandidate.subcategoria_nombre,
+        };
+        if ('subcategoria_id' in updates) {
+            safeUpdates.subcategoria_id = nextSubId;
+        }
+
+        // Atomic single-row UPDATE: resolves existing /api/product-image URLs and updates ONLY this row
+        const saved = await turso.updateCatalogProductRow(id, safeUpdates);
+        if (!saved) return null;
+
+        const enrichedSaved = enrichProductWithCategoryName(saved);
+        const idx = MOCK_PRODUCTS.findIndex(p => p.id === id);
+        if (idx !== -1) {
+            MOCK_PRODUCTS[idx] = enrichedSaved;
+        } else {
+            MOCK_PRODUCTS.unshift(enrichedSaved);
+        }
+        invalidateProductsCache();
+        return enrichedSaved;
+    }
+
+    const existingIndex = MOCK_PRODUCTS.findIndex(p => p.id === id);
     if (isSupabaseConfigured() && supabase && !isCircuitOpen()) {
         try {
             const { error } = await executeWithTimeout(
@@ -1436,7 +1581,6 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
         MOCK_PRODUCTS[existingIndex] = enrichedUpdated;
         invalidateProductsCache();
         scheduleSaveProductsToDisk();
-        await saveProductsToTurso();
         return MOCK_PRODUCTS[existingIndex];
     }
 
@@ -1445,7 +1589,22 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
 
 export async function deleteProduct(id: string): Promise<boolean> {
     await syncCategoriesFromTurso(false);
-    await syncProductsFromTurso(true);
+
+    const turso = await import('@/lib/turso');
+    if (turso.isTursoConfigured()) {
+        const ready = await ensureCatalogProductsTableSeeded();
+        if (!ready) {
+            throw new Error('No se pudo verificar la tabla de productos en la base de datos. Intenta de nuevo.');
+        }
+        // Atomic single-row DELETE
+        const didDelete = await turso.deleteCatalogProductRow(id);
+        if (didDelete) {
+            MOCK_PRODUCTS = MOCK_PRODUCTS.filter(p => p.id !== id);
+            invalidateProductsCache();
+        }
+        return didDelete;
+    }
+
     if (isSupabaseConfigured() && supabase && !isCircuitOpen()) {
         try {
             const { error } = await executeWithTimeout(
@@ -1466,7 +1625,6 @@ export async function deleteProduct(id: string): Promise<boolean> {
     if (didDelete) {
         invalidateProductsCache();
         scheduleSaveProductsToDisk();
-        await saveProductsToTurso();
     }
     return didDelete;
 }
@@ -2205,7 +2363,6 @@ export async function addCustomSubcategory(sectionSlug: string, name: string): P
 
 export async function renameCustomSubcategory(sectionSlug: string, subcategoryId: number, newName: string): Promise<Subcategory | null> {
     await syncCategoriesFromTurso(true);
-    await syncProductsFromTurso(true);
     const normalized = normalizeCategorySlug(sectionSlug);
     const cat = CATEGORIES[normalized];
     if (!cat) return null;
@@ -2217,16 +2374,15 @@ export async function renameCustomSubcategory(sectionSlug: string, subcategoryId
     if (!target) return null;
 
     target.name = cleanName;
-    let productsUpdated = false;
+    const turso = await import('@/lib/turso');
+    if (turso.isTursoConfigured()) {
+        await ensureCatalogProductsTableSeeded();
+        await turso.updateCatalogSubcategoryNameInTurso(normalized, Number(subcategoryId), cleanName);
+    }
     for (const p of MOCK_PRODUCTS) {
         if (normalizeCategorySlug(p.categoria_slug) === normalized && Number(p.subcategoria_id) === Number(subcategoryId)) {
             p.subcategoria_nombre = cleanName;
-            productsUpdated = true;
         }
-    }
-    if (productsUpdated) {
-        scheduleSaveProductsToDisk();
-        await saveProductsToTurso();
     }
     scheduleSaveCategoriesToDisk();
     await saveCategoriesToTurso();
@@ -2236,7 +2392,6 @@ export async function renameCustomSubcategory(sectionSlug: string, subcategoryId
 
 export async function deleteCustomSubcategory(sectionSlug: string, subcategoryId: number): Promise<boolean> {
     await syncCategoriesFromTurso(true);
-    await syncProductsFromTurso(true);
     const normalized = normalizeCategorySlug(sectionSlug);
     const cat = CATEGORIES[normalized];
     if (!cat) return false;
@@ -2244,17 +2399,16 @@ export async function deleteCustomSubcategory(sectionSlug: string, subcategoryId
     const initialLen = cat.subcategories.length;
     cat.subcategories = cat.subcategories.filter(s => s.id !== Number(subcategoryId));
     if (cat.subcategories.length < initialLen) {
-        let productsUpdated = false;
+        const turso = await import('@/lib/turso');
+        if (turso.isTursoConfigured()) {
+            await ensureCatalogProductsTableSeeded();
+            await turso.clearCatalogSubcategoryInTurso(normalized, Number(subcategoryId));
+        }
         for (const p of MOCK_PRODUCTS) {
             if (normalizeCategorySlug(p.categoria_slug) === normalized && Number(p.subcategoria_id) === Number(subcategoryId)) {
                 delete p.subcategoria_id;
                 delete p.subcategoria_nombre;
-                productsUpdated = true;
             }
-        }
-        if (productsUpdated) {
-            scheduleSaveProductsToDisk();
-            await saveProductsToTurso();
         }
         scheduleSaveCategoriesToDisk();
         await saveCategoriesToTurso();
@@ -2391,7 +2545,7 @@ export async function deleteSection(slugParam: string): Promise<{ deleted: boole
 }
 
 // --- TURSO CLOUD DATABASE PERSISTENCE ---
-const TURSO_SYNC_TTL_MS = 300_000;
+const TURSO_META_TTL_MS = 5_000; // 5s TTL for tiny categories/orders payloads
 
 const ID_TO_TURSO_IMG_MAP: Record<string, string> = {
     '1': 'id_2', // Cinta Metrica Retractil
@@ -2448,80 +2602,88 @@ function enrichProductsWithOriginalImages(products: Product[], originalImgs: Rec
     });
 }
 
-let productsTursoLoaded = false;
-let lastTursoSyncTime = 0;
+let catalogTableSeeded = false;
+let inflightCatalogSeedPromise: Promise<boolean> | null = null;
+
+/**
+ * Ensures the relational `CatalogProducts` table exists and is migrated/seeded ONCE.
+ * - If `CatalogProducts` already has rows -> returns immediately (NEVER overwrites).
+ * - If `CatalogProducts` is empty (first migration) -> tries migrating from legacy `boheme_catalog_products`
+ *   in AppState FIRST. If reading legacy fails (`ok === false`), aborts without overwriting anything.
+ * - Only seeds defaults if BOTH `CatalogProducts` is empty AND `boheme_catalog_products` genuinely does not exist.
+ */
+export async function ensureCatalogProductsTableSeeded(): Promise<boolean> {
+    if (typeof window !== 'undefined') return false;
+    if (catalogTableSeeded) return true;
+    if (inflightCatalogSeedPromise) return inflightCatalogSeedPromise;
+
+    inflightCatalogSeedPromise = (async () => {
+        try {
+            const turso = await import('@/lib/turso');
+            if (!turso.isTursoConfigured()) return false;
+
+            const countRes = await turso.getCatalogProductsCount();
+            if (!countRes.ok) {
+                return false;
+            }
+            if (countRes.count > 0) {
+                catalogTableSeeded = true;
+                return true;
+            }
+
+            // First-time migration from legacy AppState blob (if present)
+            const legacyRes = await turso.getAppStateStrict<Product[]>('boheme_catalog_products');
+            if (!legacyRes.ok) {
+                // Read error -> NEVER seed defaults over a potentially valid legacy store
+                console.error('Aborted CatalogProducts seed because legacy AppState read failed.');
+                return false;
+            }
+
+            let sourceProducts: Product[];
+            if (legacyRes.found && Array.isArray(legacyRes.value) && legacyRes.value.length > 0) {
+                sourceProducts = legacyRes.value;
+            } else {
+                const originalImgs = await turso.getOriginalTursoProductImages();
+                sourceProducts = enrichProductsWithOriginalImages(MOCK_PRODUCTS, originalImgs);
+            }
+
+            const enriched = sourceProducts.map(enrichProductWithCategoryName);
+            const seedRes = await turso.seedCatalogProductsIfEmpty(enriched);
+            if (seedRes.ok) {
+                catalogTableSeeded = true;
+                return true;
+            }
+            return false;
+        } catch (err) {
+            console.error('Error ensuring CatalogProducts table:', err);
+            return false;
+        } finally {
+            inflightCatalogSeedPromise = null;
+        }
+    })();
+
+    return inflightCatalogSeedPromise;
+}
 
 export async function syncProductsFromTurso(force = false): Promise<void> {
     if (typeof window !== 'undefined') return;
-    const now = Date.now();
-    if (!force && productsTursoLoaded && (now - lastTursoSyncTime < TURSO_SYNC_TTL_MS)) {
-        return;
-    }
     try {
-        const { getAppState, setAppState, getOriginalTursoProductImages } = await import('@/lib/turso');
-        const tursoProducts = await getAppState<Product[]>('boheme_catalog_products');
-
-        if (Array.isArray(tursoProducts) && tursoProducts.length > 0) {
-            // Only query original Products table if a mapped product is actually missing its real image
-            const needsImgEnrichment = tursoProducts.some(
-                p => Boolean(ID_TO_TURSO_IMG_MAP[p.id]) && (!p.image_url || p.image_url.includes('/cat_'))
-            );
-            const originalImgs = needsImgEnrichment ? await getOriginalTursoProductImages() : {};
-            const enriched = needsImgEnrichment
-                ? enrichProductsWithOriginalImages(tursoProducts, originalImgs)
-                : tursoProducts;
-            MOCK_PRODUCTS = enriched.map(enrichProductWithCategoryName);
-            productsTursoLoaded = true;
-            lastTursoSyncTime = now;
-            scheduleSaveProductsToDisk();
+        const turso = await import('@/lib/turso');
+        if (!turso.isTursoConfigured()) return;
+        await ensureCatalogProductsTableSeeded();
+        if (force) {
             invalidateProductsCache();
-        } else if (MOCK_PRODUCTS && MOCK_PRODUCTS.length > 0) {
-            const originalImgs = await getOriginalTursoProductImages();
-            const enriched = enrichProductsWithOriginalImages(MOCK_PRODUCTS, originalImgs);
-            MOCK_PRODUCTS = enriched.map(enrichProductWithCategoryName);
-            await setAppState('boheme_catalog_products', MOCK_PRODUCTS);
-            productsTursoLoaded = true;
-            lastTursoSyncTime = now;
         }
+        await getOrFetchCatalogProducts(force);
     } catch {
-        // Fall back to memory/disk on temporary network glitch
+        // Never overwrite Turso on transient error
     }
 }
 
 export async function saveProductsToTurso(): Promise<void> {
-    if (typeof window !== 'undefined') return;
-    try {
-        const { getAppState, setAppState, getOriginalTursoProductImages } = await import('@/lib/turso');
-        const [currentDb, originalImgs] = await Promise.all([
-            getAppState<Product[]>('boheme_catalog_products'),
-            getOriginalTursoProductImages()
-        ]);
-
-        const dbMap = Array.isArray(currentDb) ? new Map(currentDb.map(p => [p.id, p])) : new Map<string, Product>();
-
-        // Always protect real images from being overwritten by placeholders
-        MOCK_PRODUCTS = MOCK_PRODUCTS.map(p => {
-            const existingInDb = dbMap.get(p.id);
-            if (existingInDb && existingInDb.image_url && !existingInDb.image_url.includes('/cat_')) {
-                if (!p.image_url || p.image_url.includes('/cat_')) {
-                    return { ...p, image_url: existingInDb.image_url };
-                }
-            }
-            if (!p.image_url || p.image_url.includes('/cat_')) {
-                const mappedKey = ID_TO_TURSO_IMG_MAP[p.id];
-                if (mappedKey && originalImgs[mappedKey]) {
-                    return { ...p, image_url: originalImgs[mappedKey] };
-                }
-            }
-            return p;
-        });
-
-        await setAppState('boheme_catalog_products', MOCK_PRODUCTS);
-        productsTursoLoaded = true;
-        lastTursoSyncTime = Date.now();
-    } catch (err) {
-        console.error('Failed to save products to Turso:', err);
-    }
+    // Deprecated: All product writes are now atomic single-row SQL operations on `CatalogProducts`.
+    // Kept as a no-op so nothing can ever overwrite the full catalog as a single JSON blob again.
+    return;
 }
 
 let categoriesTursoLoaded = false;
@@ -2530,13 +2692,18 @@ let lastCategoriesTursoSync = 0;
 export async function syncCategoriesFromTurso(force = false): Promise<void> {
     if (typeof window !== 'undefined') return;
     const now = Date.now();
-    if (!force && categoriesTursoLoaded && (now - lastCategoriesTursoSync < TURSO_SYNC_TTL_MS)) {
+    if (!force && categoriesTursoLoaded && (now - lastCategoriesTursoSync < TURSO_META_TTL_MS)) {
         return;
     }
     try {
-        const { getAppState, setAppState } = await import('@/lib/turso');
-        const tursoCats = await getAppState<Record<string, CategoryInfo>>('boheme_categories');
-        if (tursoCats && typeof tursoCats === 'object' && Object.keys(tursoCats).length > 0) {
+        const { getAppStateStrict, seedAppStateIfMissing, setAppState } = await import('@/lib/turso');
+        const res = await getAppStateStrict<Record<string, CategoryInfo>>('boheme_categories');
+        if (!res.ok) {
+            // Read error -> NEVER overwrite Turso with defaults
+            return;
+        }
+        if (res.found && res.value && typeof res.value === 'object' && Object.keys(res.value).length > 0) {
+            const tursoCats = res.value;
             const entries = Object.entries(tursoCats);
             const hasOrderMetadata = entries.some(([, c]) => typeof c?.order === 'number');
             let needsSaveBack = !hasOrderMetadata;
@@ -2573,8 +2740,9 @@ export async function syncCategoriesFromTurso(force = false): Promise<void> {
             categoriesTursoLoaded = true;
             lastCategoriesTursoSync = now;
             scheduleSaveCategoriesToDisk();
-        } else if (Object.keys(CATEGORIES).length > 0) {
-            await setAppState('boheme_categories', CATEGORIES);
+        } else if (!res.found && Object.keys(CATEGORIES).length > 0) {
+            // Key genuinely does not exist -> safe INSERT OR IGNORE
+            await seedAppStateIfMissing('boheme_categories', CATEGORIES);
             categoriesTursoLoaded = true;
             lastCategoriesTursoSync = now;
         }
@@ -2602,19 +2770,29 @@ let lastOrdersTursoSync = 0;
 export async function syncOrdersFromTurso(force = false): Promise<void> {
     if (typeof window !== 'undefined') return;
     const now = Date.now();
-    if (!force && ordersTursoLoaded && (now - lastOrdersTursoSync < TURSO_SYNC_TTL_MS)) {
+    if (!force && ordersTursoLoaded && (now - lastOrdersTursoSync < TURSO_META_TTL_MS)) {
         return;
     }
     try {
-        const { getAppState, setAppState } = await import('@/lib/turso');
-        const tursoOrders = await getAppState<Order[]>(ORDERS_TURSO_KEY);
-        if (Array.isArray(tursoOrders)) {
-            ORDERS = tursoOrders;
+        const { getAppStateStrict, seedAppStateIfMissing } = await import('@/lib/turso');
+        const res = await getAppStateStrict<Order[]>(ORDERS_TURSO_KEY);
+        if (!res.ok) {
+            // Read error -> NEVER overwrite Turso orders
+            return;
+        }
+        if (res.found && Array.isArray(res.value)) {
+            ORDERS = res.value;
+            const maxNum = ORDERS.reduce((max: number, o: Order) => {
+                const match = o.numero_factura?.match(/BHM-(\d+)/i);
+                return match ? Math.max(max, parseInt(match[1], 10)) : max;
+            }, IS_CLEAN_PRODUCTION ? 1000 : 1004);
+            INVOICE_COUNTER = Math.max(INVOICE_COUNTER, maxNum);
             ordersTursoLoaded = true;
             lastOrdersTursoSync = now;
             scheduleSaveOrdersToDisk();
-        } else if (ORDERS.length > 0) {
-            await setAppState(ORDERS_TURSO_KEY, ORDERS);
+        } else if (!res.found && ORDERS.length > 0) {
+            // Key genuinely does not exist -> safe INSERT OR IGNORE
+            await seedAppStateIfMissing(ORDERS_TURSO_KEY, ORDERS);
             ordersTursoLoaded = true;
             lastOrdersTursoSync = now;
         }
@@ -2710,6 +2888,7 @@ export async function createOrder(
     orderData: Omit<Order, 'id' | 'numero_factura' | 'created_at'> & { id?: string; numero_factura?: string; created_at?: string }
 ): Promise<Order> {
     loadOrdersFromDisk(false);
+    await syncOrdersFromTurso(true);
 
     // Idempotency guard: if the exact same customer & reference submitted within the last 45s (e.g. double-click under load), return existing order
     if (!orderData.es_manual && orderData.referencia_pago && orderData.cliente_cedula) {
@@ -2732,7 +2911,7 @@ export async function createOrder(
     }
 
     // Snapshot exact product images & metadata BEFORE any stock deduction or automatic product deletion
-    loadProductsFromDisk(false);
+    await syncProductsFromTurso(false);
     const snapshottedItems = enrichOrderItemsWithProductSnapshot(orderData.items || []);
 
     INVOICE_COUNTER += 1;
@@ -2762,7 +2941,7 @@ export async function createOrder(
     if (Array.isArray(newOrder.items) && newOrder.items.length > 0) {
         for (const item of newOrder.items) {
             if (!item.id) continue;
-            const currentProd = MOCK_PRODUCTS.find(p => p.id === item.id);
+            const currentProd = await fetchProductById(item.id);
             if (!currentProd) continue;
 
             const isStockGorOrLan = isEphemeralStockItem(currentProd);
@@ -2774,6 +2953,7 @@ export async function createOrder(
             const isTrackedStock =
                 currentProd.categoria_slug === 'accesorios-medicos' ||
                 currentProd.categoria_slug === 'equipos-medicos' ||
+                currentProd.categoria_slug === 'papeleria' ||
                 (normalizeCategorySlug(currentProd.categoria_slug) === 'lanyards' && Number(currentProd.subcategoria_id) === 7);
 
             if (isTrackedStock) {
@@ -2790,6 +2970,7 @@ export async function createOrder(
 
 export async function updateOrder(id: string, updates: Partial<Order>): Promise<Order | null> {
     loadOrdersFromDisk(false);
+    await syncOrdersFromTurso(true);
     const orderIndex = ORDERS.findIndex(o => o.id === id);
     if (orderIndex === -1) return null;
 
@@ -2816,6 +2997,7 @@ export async function updateOrderStatus(
 
 export async function deleteOrder(id: string): Promise<boolean> {
     loadOrdersFromDisk(false);
+    await syncOrdersFromTurso(true);
     const initialLen = ORDERS.length;
     ORDERS = ORDERS.filter(o => o.id !== id);
     const didDelete = ORDERS.length < initialLen;

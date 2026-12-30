@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchAllProducts } from '@/lib/db';
+import { getCatalogProductRawImageUrl, isTursoConfigured } from '@/lib/turso';
+import { fetchProductById, syncProductsFromTurso } from '@/lib/db';
 import { parseImages } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -12,13 +13,25 @@ export async function GET(
         const { id, index } = await context.params;
         const imgIdx = Math.max(0, parseInt(index, 10) || 0);
 
-        const products = await fetchAllProducts();
-        const product = products.find((p) => String(p.id) === String(id));
-        if (!product) {
+        let rawImageUrl: string | null = null;
+        if (isTursoConfigured()) {
+            // Fast 1-row SQL query for ONLY this product's image_url
+            rawImageUrl = await getCatalogProductRawImageUrl(id);
+            if (rawImageUrl === null) {
+                // Ensure initial one-time migration has run if CatalogProducts was brand new
+                await syncProductsFromTurso(false);
+                rawImageUrl = await getCatalogProductRawImageUrl(id);
+            }
+        } else {
+            const product = await fetchProductById(id);
+            rawImageUrl = product?.image_url || null;
+        }
+
+        if (!rawImageUrl) {
             return NextResponse.redirect(new URL('/cat_accesorios.png', req.url));
         }
 
-        const imgs = parseImages(product.image_url);
+        const imgs = parseImages(rawImageUrl);
         const target = imgs[imgIdx] || imgs[0];
         if (!target) {
             return NextResponse.redirect(new URL('/cat_accesorios.png', req.url));

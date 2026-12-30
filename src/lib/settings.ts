@@ -305,7 +305,7 @@ export function consumeNextInvoiceNumber(): string {
 
 let settingsTursoLoaded = false;
 let lastSettingsTursoSync = 0;
-const SETTINGS_TURSO_TTL_MS = 45000;
+const SETTINGS_TURSO_TTL_MS = 10000;
 
 export async function syncSettingsFromTurso(force = false): Promise<SiteSettings> {
     const now = Date.now();
@@ -313,9 +313,14 @@ export async function syncSettingsFromTurso(force = false): Promise<SiteSettings
         return memorySettings;
     }
     try {
-        const { getAppState, setAppState } = await import('@/lib/turso');
-        const cloudSettings = await getAppState<SiteSettings>('boheme_site_settings');
-        if (cloudSettings && typeof cloudSettings === 'object' && cloudSettings.usuarios) {
+        const { getAppStateStrict, seedAppStateIfMissing } = await import('@/lib/turso');
+        const res = await getAppStateStrict<SiteSettings>('boheme_site_settings');
+        if (!res.ok) {
+            // Read error -> NEVER overwrite Turso with defaults
+            return memorySettings;
+        }
+        if (res.found && res.value && typeof res.value === 'object' && res.value.usuarios) {
+            const cloudSettings = res.value;
             memorySettings = {
                 ...DEFAULT_SETTINGS,
                 ...cloudSettings,
@@ -332,8 +337,9 @@ export async function syncSettingsFromTurso(force = false): Promise<SiteSettings
             settingsTursoLoaded = true;
             lastSettingsTursoSync = now;
             scheduleSaveToDisk();
-        } else {
-            await setAppState('boheme_site_settings', memorySettings);
+        } else if (!res.found) {
+            // Key genuinely does not exist yet -> safe INSERT OR IGNORE seed
+            await seedAppStateIfMissing('boheme_site_settings', memorySettings);
             settingsTursoLoaded = true;
             lastSettingsTursoSync = now;
         }
@@ -365,6 +371,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
 
 export async function updateSiteSettings(updates: Partial<SiteSettings>): Promise<SiteSettings> {
     loadSettingsFromDisk(false);
+    await syncSettingsFromTurso(true);
     const updated: SiteSettings = {
         ...memorySettings,
         ...updates,

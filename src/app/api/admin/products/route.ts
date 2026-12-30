@@ -25,7 +25,7 @@ export async function GET(request: Request) {
             return NextResponse.json({ success: true, products, pagination });
         }
 
-        const products = await fetchAllProducts();
+        const products = await fetchAllProducts(true);
         return NextResponse.json({
             success: true,
             products,

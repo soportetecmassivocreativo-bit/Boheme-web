@@ -1090,7 +1090,8 @@ export default function AdminPage() {
                     setIsProductModalOpen(false);
                     loadData();
                 } else {
-                    alert('Error al actualizar');
+                    const errData = await res.json().catch(() => null);
+                    alert(errData?.error || 'Error al actualizar el producto en la base de datos.');
                 }
             } else {
                 const res = await fetch('/api/admin/products', {
@@ -1103,7 +1104,8 @@ export default function AdminPage() {
                     setIsProductModalOpen(false);
                     loadData();
                 } else {
-                    alert('Error al crear producto');
+                    const errData = await res.json().catch(() => null);
+                    alert(errData?.error || 'Error al crear el producto en la base de datos.');
                 }
             }
         } catch {
