@@ -100,6 +100,39 @@ const PRESET_IMAGES = [
     { label: 'Banner Lifestyle', url: '/hero_bg.png' }
 ];
 
+function formatBankBadge(banco?: string): string {
+    const raw = (banco || '').trim();
+    if (!raw) return 'PAGO MÓVIL';
+    const codeMatch = raw.match(/\b(\d{4})\b/);
+    const code = codeMatch ? codeMatch[1] : '';
+    const lower = raw.toLowerCase();
+
+    let abbr = '';
+    if (lower.includes('venezuela') || lower.includes('bdv')) abbr = 'BDV';
+    else if (lower.includes('banesco')) abbr = 'BANESCO';
+    else if (lower.includes('mercantil')) abbr = 'MERCANTIL';
+    else if (lower.includes('provincial') || lower.includes('bbva')) abbr = 'BBVA';
+    else if (lower.includes('nacional de crédito') || lower.includes('nacional de credito') || lower.includes('bnc')) abbr = 'BNC';
+    else if (lower.includes('bancamiga')) abbr = 'BANCAMIGA';
+    else if (lower.includes('bancaribe')) abbr = 'BANCARIBE';
+    else if (lower.includes('tesoro')) abbr = 'TESORO';
+    else if (lower.includes('exterior')) abbr = 'EXTERIOR';
+    else if (lower.includes('bicentenario')) abbr = 'BICENTENARIO';
+    else if (lower.includes('activo')) abbr = 'ACTIVO';
+    else if (lower.includes('caron')) abbr = 'CARONÍ';
+    else if (lower.includes('plaza')) abbr = 'PLAZA';
+    else if (lower.includes('fondo com')) abbr = 'BFC';
+    else if (lower.includes('sofitasa')) abbr = 'SOFITASA';
+    else {
+        const cleaned = raw.replace(/\(\d{4}\)/g, '').replace(/\b\d{4}\b/g, '').replace(/banco\s+(de\s+|del\s+)?/i, '').trim();
+        abbr = cleaned.split(/\s+/)[0]?.toUpperCase().slice(0, 12) || '';
+    }
+
+    if (abbr && code) return `${abbr} ${code}`;
+    if (code) return code;
+    return abbr || raw.toUpperCase().slice(0, 14);
+}
+
 type AdminTab = 'dashboard' | 'facturado' | 'taller' | 'productos' | 'inicio' | 'clientes' | 'reportes' | 'configuracion' | 'mantenimiento';
 
 export default function AdminPage() {
@@ -2369,7 +2402,7 @@ export default function AdminPage() {
                                 <div className="flex items-center justify-between mb-2">
                                     <span className="text-xs font-bold text-gray-500 uppercase">Ventas Pago Móvil</span>
                                     <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-black uppercase">
-                                        BDV 0102
+                                        {formatBankBadge(settings.pagoMovil?.banco)}
                                     </span>
                                 </div>
                                 <div className="text-2xl font-black text-[#5F2142] dark:text-white">
@@ -2465,7 +2498,7 @@ export default function AdminPage() {
                                         className={`w-full px-3 py-2 rounded-xl border text-xs font-bold outline-none ${inputStyle}`}
                                     >
                                         <option value="all">Todos los Métodos</option>
-                                        <option value="pago_movil">Pago Móvil (BDV)</option>
+                                        <option value="pago_movil">Pago Móvil ({formatBankBadge(settings.pagoMovil?.banco)})</option>
                                         <option value="binance">Binance Pay (USDT)</option>
                                     </select>
                                 </div>
@@ -8294,7 +8327,7 @@ export default function AdminPage() {
                                 <div className="font-black text-[#5F2142] dark:text-[#FFC99C] uppercase tracking-wider text-[11px]">
                                     Datos del Pago
                                 </div>
-                                <div><strong>Método:</strong> {viewingOrder.metodo_pago === 'pago_movil' ? 'Pago Móvil BDV' : 'Binance Pay'}</div>
+                                <div><strong>Método:</strong> {viewingOrder.metodo_pago === 'pago_movil' ? `Pago Móvil (${formatBankBadge(settings.pagoMovil?.banco)})` : 'Binance Pay'}</div>
                                 {viewingOrder.banco_emisor && <div><strong>Banco Emisor:</strong> {viewingOrder.banco_emisor}</div>}
                                 <div><strong>Emisor:</strong> {viewingOrder.telefono_o_email_emisor}</div>
                                 <div><strong>Referencia / TxID:</strong> <span className="font-mono font-bold text-[#D86A33]">{viewingOrder.referencia_pago}</span></div>

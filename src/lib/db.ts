@@ -1140,6 +1140,47 @@ async function getOrFetchCatalogProducts(): Promise<Product[]> {
     return activeLocalProducts;
 }
 
+function quickImageVersionHash(str: string): string {
+    let h = 2166136261;
+    const len = str.length;
+    const step = Math.max(1, Math.floor(len / 64));
+    for (let i = 0; i < len; i += step) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return `${len.toString(36)}_${(h >>> 0).toString(36)}`;
+}
+
+function toLightweightStorefrontProduct(product: Product): Product {
+    const raw = (product.image_url || '').trim();
+    if (!raw || !raw.includes('data:image/')) {
+        return product;
+    }
+
+    let imgs: string[];
+    if (raw.startsWith('[')) {
+        try {
+            const parsed = JSON.parse(raw);
+            imgs = Array.isArray(parsed) ? parsed.map(String) : [raw];
+        } catch {
+            imgs = [raw];
+        }
+    } else {
+        imgs = [raw];
+    }
+
+    const mapped = imgs.map((img, idx) =>
+        img.startsWith('data:image/')
+            ? `/api/product-image/${encodeURIComponent(product.id)}/${idx}?v=${quickImageVersionHash(img)}`
+            : img
+    );
+
+    return {
+        ...product,
+        image_url: mapped.length === 1 ? mapped[0] : JSON.stringify(mapped),
+    };
+}
+
 export async function fetchCategoryProducts(
     categorySlug: string,
     subcategoryId?: number,
@@ -1227,11 +1268,13 @@ export async function fetchCategoryProducts(
     const totalPages = Math.max(1, Math.ceil(totalItems / limit));
     const safePage = Math.min(page, totalPages);
     const startIdx = (safePage - 1) * limit;
-    const paginatedProducts = filtered.slice(startIdx, startIdx + limit);
+    const paginatedProducts = filtered
+        .slice(startIdx, startIdx + limit)
+        .map(toLightweightStorefrontProduct);
 
     return {
         category,
-        products: filtered,
+        products: filtered.map(toLightweightStorefrontProduct),
         paginatedProducts,
         totalCategoryProducts: allInCategory.length,
         subcategoryCounts,
@@ -2348,7 +2391,7 @@ export async function deleteSection(slugParam: string): Promise<{ deleted: boole
 }
 
 // --- TURSO CLOUD DATABASE PERSISTENCE ---
-const TURSO_SYNC_TTL_MS = 45000;
+const TURSO_SYNC_TTL_MS = 300_000;
 
 const ID_TO_TURSO_IMG_MAP: Record<string, string> = {
     '1': 'id_2', // Cinta Metrica Retractil
@@ -2419,8 +2462,9 @@ export async function syncProductsFromTurso(force = false): Promise<void> {
         const tursoProducts = await getAppState<Product[]>('boheme_catalog_products');
 
         if (Array.isArray(tursoProducts) && tursoProducts.length > 0) {
+            // Only query original Products table if a mapped product is actually missing its real image
             const needsImgEnrichment = tursoProducts.some(
-                p => !p.image_url || p.image_url.includes('/cat_')
+                p => Boolean(ID_TO_TURSO_IMG_MAP[p.id]) && (!p.image_url || p.image_url.includes('/cat_'))
             );
             const originalImgs = needsImgEnrichment ? await getOriginalTursoProductImages() : {};
             const enriched = needsImgEnrichment

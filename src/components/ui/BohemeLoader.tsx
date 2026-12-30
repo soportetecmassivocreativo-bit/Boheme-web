@@ -18,43 +18,40 @@ export default function BohemeLoader({ onComplete }: BohemeLoaderProps) {
     const statusTextRef = useRef<HTMLParagraphElement>(null);
     const topCornerRef = useRef<HTMLDivElement>(null);
 
-    const finishOnce = () => {
-        try {
-            sessionStorage.setItem('boheme_intro_seen', '1');
-        } catch {}
-        setIsDismissed(true);
-        onComplete?.();
-    };
-
     useEffect(() => {
         if (!preloader.enabled || isDismissed) {
             onComplete?.();
             return;
         }
 
-        // Skip blocking intro curtain on repeat visits within the same browser session
-        try {
-            if (sessionStorage.getItem('boheme_intro_seen') === '1') {
-                setIsDismissed(true);
-                onComplete?.();
-                return;
-            }
-        } catch {}
-
         const prefersReducedMotion =
             typeof window !== 'undefined' &&
             window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-        const finishLoader = finishOnce;
+        const finishLoader = () => {
+            setIsDismissed(true);
+            onComplete?.();
+        };
 
         // Safety fallback so loader never blocks interaction
-        const safetyTimer = window.setTimeout(finishLoader, 2400);
+        const safetyTimer = window.setTimeout(finishLoader, 6000);
 
         if (prefersReducedMotion) {
             const quickTimer = window.setTimeout(() => {
-                window.clearTimeout(safetyTimer);
-                finishLoader();
-            }, 150);
+                if (loaderRef.current) {
+                    gsap.to(loaderRef.current, {
+                        opacity: 0,
+                        duration: 0.3,
+                        onComplete: () => {
+                            window.clearTimeout(safetyTimer);
+                            finishLoader();
+                        },
+                    });
+                } else {
+                    window.clearTimeout(safetyTimer);
+                    finishLoader();
+                }
+            }, 350);
 
             return () => {
                 window.clearTimeout(safetyTimer);
@@ -70,48 +67,77 @@ export default function BohemeLoader({ onComplete }: BohemeLoaderProps) {
             gsap.set(topCornerRef.current, { y: -12, opacity: 0 });
             gsap.set(statusTextRef.current, { y: 10, opacity: 0 });
 
-            // Snappy 1.1s total intro sweep so the storefront feels fast
+            // 1. Entrance of top-left brand emblem and glowing scan line
             tl.to(
                 topCornerRef.current,
-                { y: 0, opacity: 1, duration: 0.2, ease: motion.easings.reveal },
+                {
+                    y: 0,
+                    opacity: 1,
+                    duration: motion.durations.fast,
+                    ease: motion.easings.reveal,
+                },
                 0
             )
                 .to(
                     statusTextRef.current,
-                    { y: 0, opacity: 1, duration: 0.2, ease: motion.easings.reveal },
-                    0.05
+                    {
+                        y: 0,
+                        opacity: 1,
+                        duration: motion.durations.fast,
+                        ease: motion.easings.reveal,
+                    },
+                    0.1
                 )
                 .to(
                     scanLineRef.current,
-                    { opacity: 1, scaleY: 1, duration: 0.15, ease: motion.easings.reveal },
-                    0.05
+                    {
+                        opacity: 1,
+                        scaleY: 1,
+                        duration: 0.25,
+                        ease: motion.easings.reveal,
+                    },
+                    0.1
                 )
+                // 2. Synchronized light-beam sweep revealing the BOHEME logo clearly
                 .to(
                     logoRevealRef.current,
-                    { clipPath: 'inset(0 0% 0 0)', duration: 0.65, ease: 'power2.inOut' },
-                    0.12
+                    {
+                        clipPath: 'inset(0 0% 0 0)',
+                        duration: 1.9,
+                        ease: 'power2.inOut',
+                    },
+                    0.3
                 )
                 .to(
                     scanLineRef.current,
-                    { left: '100%', duration: 0.65, ease: 'power2.inOut' },
-                    0.12
+                    {
+                        left: '100%',
+                        duration: 1.9,
+                        ease: 'power2.inOut',
+                    },
+                    0.3
                 )
+                // 3. Fade out scan beam & hold the completed BOHEME logo so it's clearly appreciated
                 .to(scanLineRef.current, {
                     opacity: 0,
                     scaleY: 0.3,
-                    duration: 0.15,
+                    duration: 0.25,
                     ease: motion.easings.reveal,
                 })
-                .to(loaderRef.current, {
-                    yPercent: -100,
-                    duration: 0.45,
-                    ease: motion.easings.curtain,
-                    delay: 0.1,
-                    onComplete: () => {
-                        window.clearTimeout(safetyTimer);
-                        finishLoader();
-                    },
-                });
+                // 4. Lift the curtain up smoothly to unveil the Hero
+                .to(
+                    loaderRef.current,
+                    {
+                        yPercent: -100,
+                        duration: 0.75,
+                        ease: motion.easings.curtain,
+                        delay: 0.45,
+                        onComplete: () => {
+                            window.clearTimeout(safetyTimer);
+                            finishLoader();
+                        },
+                    }
+                );
         }, loaderRef);
 
         return () => {

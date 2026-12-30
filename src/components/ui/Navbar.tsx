@@ -38,6 +38,7 @@ export default function Navbar({ initialSections }: NavbarProps = {}) {
                             <Link
                                 key={sec.id}
                                 href={`/categorias/${sec.id}`}
+                                prefetch={true}
                                 className="text-[#5F2142] hover:text-[#D86A33] transition-colors font-bold text-xs lg:text-[15px] whitespace-nowrap shrink-0"
                             >
                                 {sec.navLabel || sec.title}

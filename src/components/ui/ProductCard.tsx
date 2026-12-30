@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import { useCartStore } from '@/lib/store';
-import { Plus, Minus, ShoppingCart, Sparkles, Sliders, PackageCheck, Clock } from 'lucide-react';
+import { Plus, Minus, ShoppingCart, Sparkles, Sliders, PackageCheck, Clock, Images } from 'lucide-react';
 import { parseImages } from '@/lib/utils';
 import { Product, CATEGORIES, getSubcategoryName, normalizeCategorySlug } from '@/lib/db';
 import PersonalizeModal from './PersonalizeModal';
 import GorroConfigModal from './GorroConfigModal';
+import ProductDetailModal from './ProductDetailModal';
 
 interface ProductCardProps {
     product: Product;
@@ -18,6 +19,7 @@ export default function ProductCard({ product }: ProductCardProps) {
     const [quantityInput, setQuantityInput] = useState('1');
     const [isPersonalizeOpen, setIsPersonalizeOpen] = useState(false);
     const [isGorroModalOpen, setIsGorroModalOpen] = useState(false);
+    const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
 
     const normalizedSlug = normalizeCategorySlug(product.categoria_slug);
     const isGorroProduct = normalizedSlug === 'gorros';
@@ -36,7 +38,8 @@ export default function ProductCard({ product }: ProductCardProps) {
     const availableStock = product.stock !== undefined ? Math.max(0, Number(product.stock)) : 20;
     const isPorEncargo = isEncargoEligible && (availableStock <= 0 || quantity > availableStock);
 
-    const firstImage = parseImages(product.image_url)[0];
+    const galleryImages = parseImages(product.image_url);
+    const firstImage = galleryImages[0];
     const assignedCategoryName =
         product.subcategoria_nombre ||
         (product.subcategoria_id !== undefined &&
@@ -93,34 +96,18 @@ export default function ProductCard({ product }: ProductCardProps) {
         }
     };
 
-    const handleActionClick = () => {
-        const rawQty = Math.max(1, parseInt(quantityInput, 10) || quantity || 1);
-        const finalQty = isStockGorroOrLanyard ? 1 : rawQty;
+    const handleOpenModal = () => {
         if (usesGorroForm) {
             setIsGorroModalOpen(true);
         } else if (isPersonalizable) {
             setIsPersonalizeOpen(true);
         } else {
-            const requiresEncargo = isEncargoEligible && (availableStock <= 0 || finalQty > availableStock);
-            addItem({
-                cart_item_id: `${product.id}-${Date.now()}`,
-                id: product.id,
-                name: product.name,
-                price: product.price,
-                quantity: finalQty,
-                image_url: product.image_url,
-                categoria_slug: product.categoria_slug,
-                subcategoria_id: product.subcategoria_id,
-                type_color: product.type_color,
-                genero: product.genero,
-                modelo: product.modelo,
-                cinta: product.cinta,
-                is_personalizado: false,
-                es_por_encargo: requiresEncargo,
-                stock_disponible: isEncargoEligible ? availableStock : undefined
-            });
-            toggleCart();
+            setIsDetailModalOpen(true);
         }
+    };
+
+    const handleActionClick = () => {
+        handleOpenModal();
     };
 
     return (
@@ -141,12 +128,10 @@ export default function ProductCard({ product }: ProductCardProps) {
                     </span>
                 </div>
 
-                {/* Image container */}
+                {/* Image container — Clickable in ALL sections to preview all product images */}
                 <div
-                    onClick={usesGorroForm ? () => setIsGorroModalOpen(true) : undefined}
-                    className={`aspect-square bg-[#FFF9F5] relative overflow-hidden flex items-center justify-center border-b border-[#FFC99C]/30 m-2.5 rounded-2xl ${
-                        usesGorroForm ? 'cursor-pointer' : ''
-                    }`}
+                    onClick={handleOpenModal}
+                    className="aspect-square bg-[#FFF9F5] relative overflow-hidden flex items-center justify-center border-b border-[#FFC99C]/30 m-2.5 rounded-2xl cursor-pointer"
                 >
                     {firstImage ? (
                         <img 
@@ -159,6 +144,14 @@ export default function ProductCard({ product }: ProductCardProps) {
                     ) : (
                         <div className="w-full h-full bg-[#FFF4EB] flex items-center justify-center text-[#5F2142] font-bold text-lg">
                             BOHEME
+                        </div>
+                    )}
+
+                    {/* Multi-photo indicator badge */}
+                    {galleryImages.length > 1 && (
+                        <div className="absolute bottom-2.5 left-2.5 bg-[#43142e]/85 backdrop-blur-xs text-white px-2.5 py-1 rounded-full shadow-sm inline-flex items-center gap-1 text-[10px] font-black">
+                            <Images size={11} className="text-[#FFC99C]" />
+                            <span>{galleryImages.length} fotos</span>
                         </div>
                     )}
 
@@ -188,10 +181,8 @@ export default function ProductCard({ product }: ProductCardProps) {
                             </div>
                         )}
                         <h3
-                            onClick={usesGorroForm ? () => setIsGorroModalOpen(true) : undefined}
-                            className={`text-lg font-extrabold text-[#5F2142] mb-1.5 line-clamp-1 group-hover:text-[#D86A33] transition-colors ${
-                                usesGorroForm ? 'cursor-pointer' : ''
-                            }`}
+                            onClick={handleOpenModal}
+                            className="text-lg font-extrabold text-[#5F2142] mb-1.5 line-clamp-1 group-hover:text-[#D86A33] transition-colors cursor-pointer"
                         >
                             {product.name}
                         </h3>
@@ -329,6 +320,19 @@ export default function ProductCard({ product }: ProductCardProps) {
                     product={product}
                     isOpen={isPersonalizeOpen}
                     onClose={() => setIsPersonalizeOpen(false)}
+                />
+            )}
+
+            {/* Product Gallery Detail Modal (All standard sections: Accesorios, Equipos, Papelería, Stock Gorros/Lanyards, etc.) */}
+            {!usesGorroForm && !isPersonalizable && (
+                <ProductDetailModal
+                    product={product}
+                    isOpen={isDetailModalOpen}
+                    onClose={() => setIsDetailModalOpen(false)}
+                    initialQuantity={quantity}
+                    isEncargoEligible={isEncargoEligible}
+                    isSingleUnitStock={isStockGorroOrLanyard}
+                    assignedCategoryName={assignedCategoryName}
                 />
             )}
         </>
