@@ -8,12 +8,17 @@ import {
     MessageCircle, 
     ShoppingBag
 } from 'lucide-react';
+import type { CategoryInfo } from '@/lib/db';
 import { useSections } from '@/lib/useSections';
 
 const WHATSAPP_NUMBER = "584121409976";
 
-export default function Footer() {
-    const sections = useSections();
+interface FooterProps {
+    initialSections?: CategoryInfo[];
+}
+
+export default function Footer({ initialSections }: FooterProps = {}) {
+    const sections = useSections(initialSections);
     return (
         <footer className="bg-[#43142e] text-[#FFF5EE] pt-16 pb-12 border-t border-[#D86A33]/25 relative overflow-hidden">
             {/* Ambient glows with #D86A33 & #FFC99C */}

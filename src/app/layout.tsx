@@ -36,15 +36,17 @@ export default async function RootLayout({
 
     try {
         initialMaintenance = await getMaintenanceConfig(false);
-        const session = await getAdminSession();
-        if (session) {
-            const settings = await getSiteSettings();
-            const matched = (settings.usuarios || []).find(
-                (u) =>
-                    (session.id && u.id === session.id) ||
-                    u.email.trim().toLowerCase() === session.email.trim().toLowerCase()
-            );
-            initialCanBypass = hasMaintenanceAuthorization(matched);
+        if (initialMaintenance.enabled) {
+            const session = await getAdminSession();
+            if (session) {
+                const settings = await getSiteSettings();
+                const matched = (settings.usuarios || []).find(
+                    (u) =>
+                        (session.id && u.id === session.id) ||
+                        u.email.trim().toLowerCase() === session.email.trim().toLowerCase()
+                );
+                initialCanBypass = hasMaintenanceAuthorization(matched);
+            }
         }
     } catch {
         // Safe fallback during static prerender or transient DB error
@@ -52,9 +54,6 @@ export default async function RootLayout({
 
     return (
         <html lang="es">
-            <head>
-                <script src="https://cdn.tailwindcss.com"></script>
-            </head>
             <body className={`${inter.variable} font-sans antialiased bg-white text-gray-900 selection:bg-[#5F2142] selection:text-[#FFC99C]`}>
                 <MaintenanceGuard
                     initialMaintenance={initialMaintenance}

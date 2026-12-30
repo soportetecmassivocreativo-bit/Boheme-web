@@ -6,12 +6,32 @@ import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowRight } from 'lucide-react';
 import { HERO_CONFIG } from '@/lib/heroConfig';
+import { HomeConfig, DEFAULT_HOME_CONFIG } from '@/lib/homeConfig';
 import BohemeLoader from './BohemeLoader';
 
 gsap.registerPlugin(ScrollTrigger);
 
-export default function HeroSection() {
-    const { motion, content, ctas, visuals } = HERO_CONFIG;
+interface HeroSectionProps {
+    heroData?: HomeConfig['hero'];
+}
+
+export default function HeroSection({ heroData }: HeroSectionProps) {
+    const { motion, content: defaultContent } = HERO_CONFIG;
+    const hero = heroData || DEFAULT_HOME_CONFIG.hero;
+    const rotatingWords = hero.rotatingWords.length > 0 ? hero.rotatingWords : defaultContent.rotatingWords;
+    const content = {
+        ...defaultContent,
+        titlePrefix: hero.titlePrefix,
+        rotatingWords,
+        titleConnector: hero.titleConnector,
+        subtitle: hero.subtitle,
+    };
+    const primaryCta = {
+        label: hero.ctaLabel,
+        href: hero.ctaHref,
+    };
+    const mainCard = hero.mainCard;
+    const satelliteCards = hero.satelliteCards || [];
 
     // Loader & visibility state
     const [loaderDone, setLoaderDone] = useState(!HERO_CONFIG.preloader.enabled);
@@ -389,7 +409,7 @@ export default function HeroSection() {
                                 className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start"
                             >
                                 <Link
-                                    href={ctas.primary.href}
+                                    href={primaryCta.href}
                                     className="group relative w-full sm:w-auto inline-flex justify-center items-center gap-2.5 px-7 py-3.5 sm:px-8 sm:py-4 text-sm sm:text-base font-black rounded-full text-white bg-[#D86A33] hover:bg-[#c25925] shadow-xl shadow-[#D86A33]/30 overflow-hidden transition-all duration-300 hover:-translate-y-0.5 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#D86A33]/40"
                                 >
                                     {/* Subtle diagonal shine on hover */}
@@ -397,7 +417,7 @@ export default function HeroSection() {
                                         aria-hidden="true"
                                         className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-700 bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none"
                                     />
-                                    <span className="relative z-10">{ctas.primary.label}</span>
+                                    <span className="relative z-10">{primaryCta.label}</span>
                                     <ArrowRight
                                         size={18}
                                         className="relative z-10 transition-transform duration-300 group-hover:translate-x-1"
@@ -420,46 +440,45 @@ export default function HeroSection() {
                                     className="relative z-10 bg-white rounded-[2rem] p-3 sm:p-4 border-2 border-[#FFC99C] shadow-2xl shadow-[#5F2142]/10 will-change-transform"
                                 >
                                     <Link
-                                        href={visuals.mainCard.href}
+                                        href={mainCard.href}
                                         className="group block relative aspect-4/3 sm:aspect-square rounded-3xl overflow-hidden bg-gradient-to-br from-[#FFF4EB] via-[#FFF9F5] to-[#FFC99C]/35 border border-[#FFC99C]/60"
                                     >
                                         <img
-                                            src={visuals.mainCard.imageSrc}
-                                            alt={visuals.mainCard.imageAlt}
+                                            src={mainCard.imageSrc}
+                                            alt={mainCard.imageAlt || mainCard.title}
                                             width={640}
                                             height={640}
                                             fetchPriority="high"
                                             decoding="async"
-                                            className={`w-full h-full transition-transform duration-700 group-hover:scale-105 ${
-                                                visuals.mainCard.imageFit === 'contain'
-                                                    ? 'object-contain p-4 drop-shadow-xl'
-                                                    : 'object-cover'
-                                            }`}
+                                            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                                         />
 
                                         {/* Bottom overlay info bar */}
                                         <div className="absolute inset-x-3 bottom-3 p-3 rounded-2xl bg-white/95 backdrop-blur-md border border-[#FFC99C]/80 shadow-lg flex items-center justify-between gap-2">
                                             <div>
                                                 <div className="text-xs sm:text-sm font-black text-[#5F2142] leading-tight">
-                                                    {visuals.mainCard.title}
+                                                    {mainCard.title}
                                                 </div>
                                                 <div className="text-[11px] text-gray-600 font-semibold">
-                                                    {visuals.mainCard.subtitle}
+                                                    {mainCard.subtitle}
                                                 </div>
                                             </div>
-                                            <span className="shrink-0 px-3 py-1.5 rounded-full bg-[#D86A33] text-white text-xs font-black shadow-xs group-hover:bg-[#5F2142] transition-colors">
-                                                {visuals.mainCard.priceTag}
-                                            </span>
+                                            {mainCard.priceTag && (
+                                                <span className="shrink-0 px-3 py-1.5 rounded-full bg-[#D86A33] text-white text-xs font-black shadow-xs group-hover:bg-[#5F2142] transition-colors">
+                                                    {mainCard.priceTag}
+                                                </span>
+                                            )}
                                         </div>
                                     </Link>
                                 </div>
 
                                 {/* SATELLITE MINI-CARDS GRID (Visible on Mobile & Desktop) */}
-                                <div className="grid grid-cols-2 gap-2.5 sm:gap-3 mt-3 relative z-20">
-                                    {visuals.satelliteCards.map((satCard, idx) => (
+                                {satelliteCards.length > 0 && (
+                                <div className={`grid gap-2.5 sm:gap-3 mt-3 relative z-20 ${satelliteCards.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                                    {satelliteCards.map((satCard, idx) => (
                                         <div
                                             key={satCard.id}
-                                            ref={idx === 0 ? satCard1Ref : satCard2Ref}
+                                            ref={idx === 0 ? satCard1Ref : idx === 1 ? satCard2Ref : undefined}
                                             className="will-change-transform"
                                         >
                                             <Link
@@ -469,16 +488,12 @@ export default function HeroSection() {
                                                 <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden bg-[#FFF4EB] border border-[#FFC99C]/60 shrink-0">
                                                     <img
                                                         src={satCard.imageSrc}
-                                                        alt={satCard.imageAlt}
+                                                        alt={satCard.imageAlt || satCard.title}
                                                         width={112}
                                                         height={112}
                                                         loading="lazy"
                                                         decoding="async"
-                                                        className={`w-full h-full transition-transform duration-500 group-hover:scale-110 ${
-                                                            satCard.imageFit === 'contain'
-                                                                ? 'object-contain p-1'
-                                                                : 'object-cover'
-                                                        }`}
+                                                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                                                     />
                                                 </div>
                                                 <div className="min-w-0 flex-1">
@@ -496,6 +511,7 @@ export default function HeroSection() {
                                         </div>
                                     ))}
                                 </div>
+                                )}
                             </div>
                         </div>
                     </div>

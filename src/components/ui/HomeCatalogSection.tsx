@@ -2,10 +2,16 @@
 
 import Link from 'next/link';
 import { Heart, ArrowUpRight } from 'lucide-react';
+import type { CategoryInfo } from '@/lib/db';
 import { useSections } from '@/lib/useSections';
 
-export default function HomeCatalogSection() {
-    const sections = useSections();
+interface HomeCatalogSectionProps {
+    initialSections?: CategoryInfo[];
+}
+
+export default function HomeCatalogSection({ initialSections }: HomeCatalogSectionProps) {
+    const liveSections = useSections(initialSections);
+    const sections = liveSections.length > 0 ? liveSections : (initialSections || []);
 
     const gridLayoutClass =
         sections.length === 5

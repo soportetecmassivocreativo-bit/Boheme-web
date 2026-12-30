@@ -3,7 +3,8 @@ import ProductCard from '@/components/ui/ProductCard';
 import CatalogSearchBar from '@/components/ui/CatalogSearchBar';
 import SubcategorySlider from '@/components/ui/SubcategorySlider';
 import Footer from '@/components/ui/Footer';
-import { fetchCategoryProducts, CATEGORIES, syncCategoriesFromTurso, normalizeCategorySlug, GORROS_ESPECIALES_SUBCATEGORIES } from '@/lib/db';
+import { fetchCategoryProducts, CATEGORIES, getOrderedSections, syncCategoriesFromTurso, normalizeCategorySlug, GORROS_ESPECIALES_SUBCATEGORIES } from '@/lib/db';
+import { getSiteSettings } from '@/lib/settings';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Layers, Sparkles } from 'lucide-react';
@@ -26,7 +27,7 @@ interface PageProps {
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-    await syncCategoriesFromTurso(true);
+    await syncCategoriesFromTurso(false);
     const { categoria } = await params;
     const normalized = normalizeCategorySlug(categoria);
     const category = CATEGORIES[normalized];
@@ -42,9 +43,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function CategoriaPage({ params, searchParams }: PageProps) {
-    await syncCategoriesFromTurso(true);
-    const { categoria } = await params;
-    const { subcategoria, especial, buscar, pagina, por_pagina } = await searchParams;
+    const [, siteSettings, { categoria }, { subcategoria, especial, buscar, pagina, por_pagina }] = await Promise.all([
+        syncCategoriesFromTurso(false),
+        getSiteSettings(),
+        params,
+        searchParams
+    ]);
 
     const normalizedCategoria = normalizeCategorySlug(categoria);
     const category = CATEGORIES[normalizedCategoria];
@@ -54,7 +58,8 @@ export default async function CategoriaPage({ params, searchParams }: PageProps)
 
     const subcategoriaId = subcategoria ? parseInt(subcategoria, 10) : undefined;
     const requestedPage = pagina ? Math.max(1, parseInt(pagina, 10) || 1) : 1;
-    const itemsPerPage = 12;
+    const configuredPerPage = Number(siteSettings?.tienda?.productosPorPagina) || 12;
+    const itemsPerPage = Math.min(100, Math.max(4, Number(por_pagina) || configuredPerPage));
 
     const {
         paginatedProducts: products,
@@ -106,10 +111,12 @@ export default async function CategoriaPage({ params, searchParams }: PageProps)
         pageNumbers.push(i);
     }
 
+    const orderedSections = getOrderedSections();
+
     return (
         <main className="min-h-screen flex flex-col bg-white pt-16 sm:pt-20">
             {/* Header Navbar */}
-            <Navbar />
+            <Navbar initialSections={orderedSections} />
 
             {/* Category Banner */}
             <div className="bg-[#FFF9F5] border-b border-[#FFC99C]/40 py-8 sm:py-12 relative overflow-hidden">
@@ -276,7 +283,7 @@ export default async function CategoriaPage({ params, searchParams }: PageProps)
             </div>
 
             {/* Footer */}
-            <Footer />
+            <Footer initialSections={orderedSections} />
         </main>
     );
 }

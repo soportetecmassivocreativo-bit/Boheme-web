@@ -2160,6 +2160,37 @@ export async function addCustomSubcategory(sectionSlug: string, name: string): P
     return newSub;
 }
 
+export async function renameCustomSubcategory(sectionSlug: string, subcategoryId: number, newName: string): Promise<Subcategory | null> {
+    await syncCategoriesFromTurso(true);
+    await syncProductsFromTurso(true);
+    const normalized = normalizeCategorySlug(sectionSlug);
+    const cat = CATEGORIES[normalized];
+    if (!cat) return null;
+
+    const cleanName = newName.trim();
+    if (!cleanName) return null;
+
+    const target = cat.subcategories.find(s => s.id === Number(subcategoryId));
+    if (!target) return null;
+
+    target.name = cleanName;
+    let productsUpdated = false;
+    for (const p of MOCK_PRODUCTS) {
+        if (normalizeCategorySlug(p.categoria_slug) === normalized && Number(p.subcategoria_id) === Number(subcategoryId)) {
+            p.subcategoria_nombre = cleanName;
+            productsUpdated = true;
+        }
+    }
+    if (productsUpdated) {
+        scheduleSaveProductsToDisk();
+        await saveProductsToTurso();
+    }
+    scheduleSaveCategoriesToDisk();
+    await saveCategoriesToTurso();
+    invalidateProductsCache();
+    return target;
+}
+
 export async function deleteCustomSubcategory(sectionSlug: string, subcategoryId: number): Promise<boolean> {
     await syncCategoriesFromTurso(true);
     await syncProductsFromTurso(true);
@@ -2317,7 +2348,7 @@ export async function deleteSection(slugParam: string): Promise<{ deleted: boole
 }
 
 // --- TURSO CLOUD DATABASE PERSISTENCE ---
-const TURSO_SYNC_TTL_MS = 5000;
+const TURSO_SYNC_TTL_MS = 45000;
 
 const ID_TO_TURSO_IMG_MAP: Record<string, string> = {
     '1': 'id_2', // Cinta Metrica Retractil
@@ -2385,19 +2416,23 @@ export async function syncProductsFromTurso(force = false): Promise<void> {
     }
     try {
         const { getAppState, setAppState, getOriginalTursoProductImages } = await import('@/lib/turso');
-        const [tursoProducts, originalImgs] = await Promise.all([
-            getAppState<Product[]>('boheme_catalog_products'),
-            getOriginalTursoProductImages()
-        ]);
+        const tursoProducts = await getAppState<Product[]>('boheme_catalog_products');
 
         if (Array.isArray(tursoProducts) && tursoProducts.length > 0) {
-            const enriched = enrichProductsWithOriginalImages(tursoProducts, originalImgs);
+            const needsImgEnrichment = tursoProducts.some(
+                p => !p.image_url || p.image_url.includes('/cat_')
+            );
+            const originalImgs = needsImgEnrichment ? await getOriginalTursoProductImages() : {};
+            const enriched = needsImgEnrichment
+                ? enrichProductsWithOriginalImages(tursoProducts, originalImgs)
+                : tursoProducts;
             MOCK_PRODUCTS = enriched.map(enrichProductWithCategoryName);
             productsTursoLoaded = true;
             lastTursoSyncTime = now;
             scheduleSaveProductsToDisk();
             invalidateProductsCache();
         } else if (MOCK_PRODUCTS && MOCK_PRODUCTS.length > 0) {
+            const originalImgs = await getOriginalTursoProductImages();
             const enriched = enrichProductsWithOriginalImages(MOCK_PRODUCTS, originalImgs);
             MOCK_PRODUCTS = enriched.map(enrichProductWithCategoryName);
             await setAppState('boheme_catalog_products', MOCK_PRODUCTS);

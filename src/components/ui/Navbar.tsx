@@ -4,12 +4,17 @@ import Link from 'next/link';
 import { ShoppingCart, Menu, X, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useCartStore } from '@/lib/store';
+import type { CategoryInfo } from '@/lib/db';
 import { useSections } from '@/lib/useSections';
 
-export default function Navbar() {
+interface NavbarProps {
+    initialSections?: CategoryInfo[];
+}
+
+export default function Navbar({ initialSections }: NavbarProps = {}) {
     const [isOpen, setIsOpen] = useState(false);
     const { items, toggleCart } = useCartStore();
-    const sections = useSections();
+    const sections = useSections(initialSections);
 
     return (
         <nav className="fixed top-0 left-0 w-full z-50 bg-white/95 backdrop-blur-md border-b border-gray-100 shadow-sm">

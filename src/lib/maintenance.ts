@@ -53,7 +53,7 @@ export function hasMaintenanceAuthorization(
 
 let memoryMaintenance: MaintenanceConfig = { ...DEFAULT_MAINTENANCE_CONFIG };
 let lastSyncTime = 0;
-const CACHE_TTL_MS = 3000;
+const CACHE_TTL_MS = 20000;
 
 export async function getMaintenanceConfig(force = false): Promise<MaintenanceConfig> {
     const now = Date.now();

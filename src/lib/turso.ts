@@ -81,7 +81,10 @@ export async function setAppState<T>(key: string, value: T): Promise<boolean> {
     }
 }
 
+let cachedOriginalProductImages: Record<string, string> | null = null;
+
 export async function getOriginalTursoProductImages(): Promise<Record<string, string>> {
+    if (cachedOriginalProductImages) return cachedOriginalProductImages;
     const client = getTursoClient();
     if (!client) return {};
     try {
@@ -99,6 +102,7 @@ export async function getOriginalTursoProductImages(): Promise<Record<string, st
                 }
             }
         }
+        cachedOriginalProductImages = map;
         return map;
     } catch (err) {
         console.error('Error fetching original Turso images:', err);

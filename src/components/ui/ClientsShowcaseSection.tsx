@@ -25,8 +25,14 @@ const WHATSAPP_SHARE_URL =
         '¡Hola BOHEME! Quiero compartir mi foto usando mis productos Boheme para la sección de Nuestros Clientes.'
     );
 
-export default function ClientsShowcaseSection() {
-    const [clients, setClients] = useState<ClientShowcaseItem[]>(DEFAULT_CLIENT_SHOWCASE_ITEMS);
+interface ClientsShowcaseSectionProps {
+    initialClients?: ClientShowcaseItem[];
+}
+
+export default function ClientsShowcaseSection({ initialClients }: ClientsShowcaseSectionProps) {
+    const [clients, setClients] = useState<ClientShowcaseItem[]>(
+        initialClients || DEFAULT_CLIENT_SHOWCASE_ITEMS
+    );
     const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
     const [showAllGrid, setShowAllGrid] = useState(false);
 
@@ -36,8 +42,9 @@ export default function ClientsShowcaseSection() {
     const [canScrollRight, setCanScrollRight] = useState(false);
     const [activeSlide, setActiveSlide] = useState(0);
 
-    // Load live clients from Turso via /api/clients
+    // Only fetch client-side if SSR didn't supply initialClients
     useEffect(() => {
+        if (initialClients) return;
         let cancelled = false;
         async function fetchClients() {
             try {
@@ -55,7 +62,7 @@ export default function ClientsShowcaseSection() {
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [initialClients]);
 
     const isCarouselMode = clients.length > 4 && !showAllGrid;
 

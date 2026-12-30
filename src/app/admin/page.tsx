@@ -62,12 +62,14 @@ import {
     Shield,
     Key,
     Camera,
-    Wrench
+    Wrench,
+    LayoutTemplate
 } from 'lucide-react';
 import { Product, CATEGORIES, CategoryInfo, getOrderedSections, Order, OrderItem, GORROS_ESPECIALES_SUBCATEGORIES } from '@/lib/db';
 import AdminClientsTab from '@/components/admin/AdminClientsTab';
 import AdminSectionsModal from '@/components/admin/AdminSectionsModal';
 import AdminMaintenanceTab from '@/components/admin/AdminMaintenanceTab';
+import AdminHomeTab from '@/components/admin/AdminHomeTab';
 import { hasMaintenanceAuthorization } from '@/lib/maintenance';
 import { broadcastSectionsUpdate } from '@/lib/useSections';
 import { parseImages } from '@/lib/utils';
@@ -98,7 +100,7 @@ const PRESET_IMAGES = [
     { label: 'Banner Lifestyle', url: '/hero_bg.png' }
 ];
 
-type AdminTab = 'dashboard' | 'facturado' | 'taller' | 'productos' | 'clientes' | 'reportes' | 'configuracion' | 'mantenimiento';
+type AdminTab = 'dashboard' | 'facturado' | 'taller' | 'productos' | 'inicio' | 'clientes' | 'reportes' | 'configuracion' | 'mantenimiento';
 
 export default function AdminPage() {
     const router = useRouter();
@@ -322,6 +324,12 @@ export default function AdminPage() {
     const [newAccesorioCatName, setNewAccesorioCatName] = useState('');
     const [isCreatingAccesorioCat, setIsCreatingAccesorioCat] = useState(false);
     const [showCreateCatInput, setShowCreateCatInput] = useState(false);
+    const [editingSubcatId, setEditingSubcatId] = useState<number | null>(null);
+    const [editingSubcatName, setEditingSubcatName] = useState('');
+    const [isRenamingSubcat, setIsRenamingSubcat] = useState(false);
+    const [confirmDeleteSubcatId, setConfirmDeleteSubcatId] = useState<number | null>(null);
+    const [isReorderingSections, setIsReorderingSections] = useState(false);
+    const [isSavingPerPage, setIsSavingPerPage] = useState(false);
 
     // Always keep imported CATEGORIES object in sync with React state across HMR reloads
     for (const [slug, subList] of Object.entries(categoriesMap)) {
@@ -435,108 +443,115 @@ export default function AdminPage() {
         setTimeout(() => setToastMessage(null), 3500);
     };
 
-    // Load Initial Data
+    // Load Initial Data (All independent requests run in parallel for fast startup)
     const loadData = async (forceRefresh = false) => {
-        // Load BCV Rate
-        try {
-            const resBcv = await fetch(`/api/bcv${forceRefresh ? '?refresh=true' : ''}`);
-            const dataBcv = await resBcv.json();
-            if (dataBcv && dataBcv.rate) {
-                setBcvRate(dataBcv.rate);
-                setManualRateInput(String(dataBcv.rate));
-                setBcvData(dataBcv);
-            }
-        } catch {}
+        setLoadingProducts(true);
+        setLoadingOrders(true);
 
-        // Load Products
-        try {
-            setLoadingProducts(true);
-            const resP = await fetch('/api/admin/products', { cache: 'no-store' });
-            const dataP = await resP.json();
-            if (dataP.products) setProducts(dataP.products);
-        } catch {} finally {
-            setLoadingProducts(false);
-        }
-
-        // Load Dynamic Categories & Sections
-        try {
-            const resC = await fetch('/api/admin/categories', { cache: 'no-store' });
-            const dataC = await resC.json();
-            if (dataC && dataC.categories) {
-                const incomingCats = dataC.categories as Record<string, CategoryInfo>;
-                // Sync keys in CATEGORIES in place so new sections & renamed titles work immediately
-                for (const key of Object.keys(CATEGORIES)) {
-                    if (!incomingCats[key]) {
-                        delete CATEGORIES[key];
+        await Promise.all([
+            // 1. BCV Rate
+            fetch(`/api/bcv${forceRefresh ? '?refresh=true' : ''}`)
+                .then(res => res.json())
+                .then(dataBcv => {
+                    if (dataBcv && dataBcv.rate) {
+                        setBcvRate(dataBcv.rate);
+                        setManualRateInput(String(dataBcv.rate));
+                        setBcvData(dataBcv);
                     }
-                }
-                const nextMap: Record<string, { id: number; name: string; subcategories?: string[] }[]> = {};
-                for (const [slug, catObj] of Object.entries(incomingCats)) {
-                    CATEGORIES[slug] = catObj;
-                    if (Array.isArray(catObj.subcategories)) {
-                        nextMap[slug] = catObj.subcategories;
+                })
+                .catch(() => {}),
+
+            // 2. Products
+            fetch('/api/admin/products', { cache: 'no-store' })
+                .then(res => res.json())
+                .then(dataP => {
+                    if (dataP.products) setProducts(dataP.products);
+                })
+                .catch(() => {})
+                .finally(() => setLoadingProducts(false)),
+
+            // 3. Dynamic Categories & Sections
+            fetch('/api/admin/categories', { cache: 'no-store' })
+                .then(res => res.json())
+                .then(dataC => {
+                    if (dataC && dataC.categories) {
+                        const incomingCats = dataC.categories as Record<string, CategoryInfo>;
+                        for (const key of Object.keys(CATEGORIES)) {
+                            if (!incomingCats[key]) {
+                                delete CATEGORIES[key];
+                            }
+                        }
+                        const nextMap: Record<string, { id: number; name: string; subcategories?: string[] }[]> = {};
+                        for (const [slug, catObj] of Object.entries(incomingCats)) {
+                            CATEGORIES[slug] = catObj;
+                            if (Array.isArray(catObj.subcategories)) {
+                                nextMap[slug] = catObj.subcategories;
+                            }
+                        }
+                        const ordered = Array.isArray(dataC.sections) && dataC.sections.length > 0
+                            ? (dataC.sections as CategoryInfo[])
+                            : getOrderedSections(CATEGORIES);
+                        setSectionsList(ordered);
+                        broadcastSectionsUpdate(ordered);
+                        setCategoriesMap(prev => ({ ...prev, ...nextMap }));
+                        setCategoriesVersion(v => v + 1);
                     }
-                }
-                const ordered = Array.isArray(dataC.sections) && dataC.sections.length > 0
-                    ? (dataC.sections as CategoryInfo[])
-                    : getOrderedSections(CATEGORIES);
-                setSectionsList(ordered);
-                broadcastSectionsUpdate(ordered);
-                setCategoriesMap(prev => ({ ...prev, ...nextMap }));
-                setCategoriesVersion(v => v + 1);
-            }
-        } catch {}
+                })
+                .catch(() => {}),
 
-        // Load Orders
-        try {
-            setLoadingOrders(true);
-            const resO = await fetch('/api/orders', { cache: 'no-store' });
-            const dataO = await resO.json();
-            if (dataO.orders) {
-                setOrders(dataO.orders);
-                setExpandedOrderIds(prev => {
-                    if (Object.keys(prev).length > 0) return prev;
-                    const initial: Record<string, boolean> = {};
-                    dataO.orders.forEach((o: Order) => {
-                        if (!o.pedido_cerrado) initial[o.id] = true;
-                    });
-                    return initial;
-                });
-            }
-        } catch {} finally {
-            setLoadingOrders(false);
-        }
+            // 4. Orders
+            fetch('/api/orders', { cache: 'no-store' })
+                .then(res => res.json())
+                .then(dataO => {
+                    if (dataO.orders) {
+                        setOrders(dataO.orders);
+                        setExpandedOrderIds(prev => {
+                            if (Object.keys(prev).length > 0) return prev;
+                            const initial: Record<string, boolean> = {};
+                            dataO.orders.forEach((o: Order) => {
+                                if (!o.pedido_cerrado) initial[o.id] = true;
+                            });
+                            return initial;
+                        });
+                    }
+                })
+                .catch(() => {})
+                .finally(() => setLoadingOrders(false)),
 
-        // Load Settings (Cuentas de pago, usuarios y tienda)
-        try {
-            const resS = await fetch('/api/settings', { cache: 'no-store' });
-            const dataS = await resS.json();
-            if (dataS && dataS.settings) setSettings(dataS.settings);
-        } catch {}
+            // 5. Settings
+            fetch('/api/settings', { cache: 'no-store' })
+                .then(res => res.json())
+                .then(dataS => {
+                    if (dataS && dataS.settings) setSettings(dataS.settings);
+                })
+                .catch(() => {}),
 
-        // Load Active Admin Session User
-        try {
-            const resMe = await fetch('/api/admin/me', { cache: 'no-store' });
-            const dataMe = await resMe.json();
-            if (dataMe && dataMe.user) {
-                setCurrentUser({
-                    id: dataMe.user.id || 'user-admin-principal',
-                    email: dataMe.user.email || 'admin@boheme.com',
-                    name: dataMe.user.name || 'Administrador Principal BOHEME',
-                    userRole: dataMe.user.userRole || 'super_admin',
-                    puedeMantenimiento: Boolean(dataMe.user.puedeMantenimiento)
-                });
-            }
-        } catch {}
+            // 6. Active Admin Session User
+            fetch('/api/admin/me', { cache: 'no-store' })
+                .then(res => res.json())
+                .then(dataMe => {
+                    if (dataMe && dataMe.user) {
+                        setCurrentUser({
+                            id: dataMe.user.id || 'user-admin-principal',
+                            email: dataMe.user.email || 'admin@boheme.com',
+                            name: dataMe.user.name || 'Administrador Principal BOHEME',
+                            userRole: dataMe.user.userRole || 'super_admin',
+                            puedeMantenimiento: Boolean(dataMe.user.puedeMantenimiento)
+                        });
+                    }
+                })
+                .catch(() => {}),
 
-        // Load Maintenance Mode Status (for sidebar indicator)
-        try {
-            const resMaint = await fetch('/api/maintenance', { cache: 'no-store' });
-            const dataMaint = await resMaint.json();
-            if (dataMaint && dataMaint.maintenance) {
-                setMaintenanceActive(Boolean(dataMaint.maintenance.enabled));
-            }
-        } catch {}
+            // 7. Maintenance Mode Status
+            fetch('/api/maintenance', { cache: 'no-store' })
+                .then(res => res.json())
+                .then(dataMaint => {
+                    if (dataMaint && dataMaint.maintenance) {
+                        setMaintenanceActive(Boolean(dataMaint.maintenance.enabled));
+                    }
+                })
+                .catch(() => {}),
+        ]);
     };
 
     useEffect(() => {
@@ -651,6 +666,114 @@ export default function AdminPage() {
             alert('Error de conexión al crear la categoría.');
         } finally {
             setIsCreatingAccesorioCat(false);
+        }
+    };
+
+    const handleRenameSubcategory = async (subId: number, sectionSlugParam?: string) => {
+        const targetSection = sectionSlugParam || activeSection;
+        const cleanName = editingSubcatName.trim();
+        if (!cleanName) {
+            alert('Ingresa un nombre válido para la categoría.');
+            return;
+        }
+        setIsRenamingSubcat(true);
+        try {
+            const res = await fetch('/api/admin/categories', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sectionSlug: targetSection,
+                    subcategoryId: subId,
+                    name: cleanName
+                })
+            });
+            const data = await res.json();
+            if (res.ok && Array.isArray(data.subcategories)) {
+                if (CATEGORIES[targetSection]) {
+                    CATEGORIES[targetSection].subcategories = data.subcategories;
+                }
+                setCategoriesMap(prev => ({
+                    ...prev,
+                    [targetSection]: data.subcategories
+                }));
+                setProducts(prev => prev.map(p => (
+                    p.categoria_slug === targetSection && Number(p.subcategoria_id) === Number(subId)
+                        ? { ...p, subcategoria_nombre: cleanName }
+                        : p
+                )));
+                setCategoriesVersion(v => v + 1);
+                setEditingSubcatId(null);
+                setEditingSubcatName('');
+                showToast(`✓ Categoría renombrada a "${cleanName}"`);
+            } else {
+                alert(data.error || 'No se pudo editar la categoría.');
+            }
+        } catch {
+            alert('Error de conexión al editar la categoría.');
+        } finally {
+            setIsRenamingSubcat(false);
+        }
+    };
+
+    const handleReorderSectionQuick = async (index: number, direction: -1 | 1) => {
+        const targetIndex = index + direction;
+        if (targetIndex < 0 || targetIndex >= sectionsList.length || isReorderingSections) return;
+        const reordered = [...sectionsList];
+        const [moved] = reordered.splice(index, 1);
+        reordered.splice(targetIndex, 0, moved);
+
+        setSectionsList(reordered);
+        broadcastSectionsUpdate(reordered);
+        setIsReorderingSections(true);
+        try {
+            const res = await fetch('/api/admin/sections', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderedSlugs: reordered.map(s => s.id) })
+            });
+            const data = await res.json();
+            if (res.ok && Array.isArray(data.sections) && data.categories) {
+                for (const [slug, catObj] of Object.entries(data.categories as Record<string, CategoryInfo>)) {
+                    CATEGORIES[slug] = catObj;
+                }
+                setSectionsList(data.sections);
+                broadcastSectionsUpdate(data.sections);
+                setCategoriesVersion(v => v + 1);
+                showToast(`✓ Orden actualizado: "${moved.title}" movida`);
+            }
+        } catch {
+            showToast('Error al reordenar las secciones.');
+        } finally {
+            setIsReorderingSections(false);
+        }
+    };
+
+    const handleUpdateStoreProductsPerPage = async (nextCount: number) => {
+        const clamped = Math.min(100, Math.max(4, Math.round(nextCount)));
+        const updatedSettings: SiteSettings = {
+            ...settings,
+            tienda: {
+                ...settings.tienda,
+                productosPorPagina: clamped
+            }
+        };
+        setSettings(updatedSettings);
+        setIsSavingPerPage(true);
+        try {
+            const res = await fetch('/api/settings', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ tienda: updatedSettings.tienda })
+            });
+            if (res.ok) {
+                showToast(`✓ Tienda configurada a ${clamped} productos por página`);
+            } else {
+                alert('No se pudo guardar la cantidad de productos por página.');
+            }
+        } catch {
+            alert('Error de conexión al guardar.');
+        } finally {
+            setIsSavingPerPage(false);
         }
     };
 
@@ -2016,6 +2139,18 @@ export default function AdminPage() {
                         >
                             <Package size={16} />
                             <span>Agregar Productos</span>
+                        </button>
+
+                        <button
+                            onClick={() => { setActiveTab('inicio'); setSidebarOpen(false); }}
+                            className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all ${
+                                activeTab === 'inicio'
+                                    ? 'bg-[#5F2142] text-white shadow-md'
+                                    : 'text-gray-600 dark:text-gray-300 hover:bg-[#FFF4EB] dark:hover:bg-white/5'
+                            }`}
+                        >
+                            <LayoutTemplate size={16} />
+                            <span>Página de Inicio</span>
                         </button>
 
                         <button
@@ -3729,6 +3864,29 @@ export default function AdminPage() {
                                 </div>
 
                                 <div className="flex flex-wrap items-center gap-2.5">
+                                    {/* Herramienta: Productos por página en la tienda */}
+                                    <div
+                                        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full border ${borderDefault} ${bgCard} shadow-2xs`}
+                                        title="Cantidad de productos visibles por página en la tienda"
+                                    >
+                                        <Sliders size={14} className="text-[#D86A33] shrink-0" />
+                                        <span className="text-[11px] font-black text-[#5F2142] dark:text-[#FFC99C] whitespace-nowrap">
+                                            Productos/pág tienda:
+                                        </span>
+                                        <select
+                                            value={settings.tienda?.productosPorPagina || 12}
+                                            disabled={isSavingPerPage}
+                                            onChange={(e) => handleUpdateStoreProductsPerPage(Number(e.target.value))}
+                                            className={`text-xs font-black rounded-lg px-2 py-0.5 border outline-none cursor-pointer ${inputStyle}`}
+                                        >
+                                            {[8, 10, 12, 16, 20, 24, 30, 40, 50, 60].map((num) => (
+                                                <option key={num} value={num}>
+                                                    {num}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+
                                     <button
                                         type="button"
                                         onClick={() => setSectionsModalState({ open: true, editingSlug: null, createMode: false })}
@@ -3751,72 +3909,118 @@ export default function AdminPage() {
                                 </div>
                             </div>
 
-                            {/* Section Selector Buttons (Dinámicos + Editar nombre + Nueva Sección) */}
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
-                                {SECTIONS.map((sec) => {
-                                    const isSelected = activeSection === sec.slug;
-                                    const count = products.filter(p => p.categoria_slug === sec.slug).length;
-                                    const secSubcatsCount = (CATEGORIES[sec.slug]?.subcategories || []).filter(sc =>
-                                        products.some(p => p.categoria_slug === sec.slug && Number(p.subcategoria_id) === sc.id)
-                                    ).length;
-                                    return (
-                                        <div
-                                            key={sec.slug}
-                                            className={`relative group rounded-2xl border transition-all ${
-                                                isSelected
-                                                    ? 'bg-[#5F2142] text-white border-[#5F2142] shadow-md scale-[1.02]'
-                                                    : `${bgCard} ${borderDefault} text-gray-700 dark:text-gray-300 hover:border-[#D86A33]`
-                                            }`}
-                                        >
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setActiveSection(sec.slug);
-                                                    setActiveSubcategory('all');
-                                                }}
-                                                className="w-full p-3.5 pr-9 text-left cursor-pointer"
-                                            >
-                                                <div className="text-lg mb-1">{sec.icon}</div>
-                                                <div className="font-black text-xs leading-tight line-clamp-1">{sec.label}</div>
-                                                <div className={`text-[10px] mt-0.5 font-bold ${isSelected ? 'text-[#FFC99C]' : 'text-gray-400'}`}>
-                                                    {count} productos • {secSubcatsCount} cat.
-                                                </div>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setSectionsModalState({ open: true, editingSlug: sec.slug, createMode: false });
-                                                }}
-                                                title={`Editar nombre de ${sec.label}`}
-                                                className={`absolute top-2.5 right-2.5 p-1.5 rounded-lg transition-all cursor-pointer ${
+                            {/* Section Selector Buttons (Dinámicos + Reordenar en Encabezado + Editar nombre + Nueva Sección) */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400 font-semibold px-1">
+                                    <span>Orden del encabezado de la tienda (usa las flechas ← → para mover cualquier sección):</span>
+                                </div>
+                                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+                                    {SECTIONS.map((sec, secIdx) => {
+                                        const isSelected = activeSection === sec.slug;
+                                        const count = products.filter(p => p.categoria_slug === sec.slug).length;
+                                        const secSubcatsCount = (CATEGORIES[sec.slug]?.subcategories || []).length;
+                                        return (
+                                            <div
+                                                key={sec.slug}
+                                                className={`relative group rounded-2xl border transition-all flex flex-col justify-between ${
                                                     isSelected
-                                                        ? 'bg-white/15 hover:bg-white/25 text-[#FFC99C]'
-                                                        : 'bg-gray-100 dark:bg-white/10 hover:bg-[#D86A33] text-gray-500 hover:text-white'
+                                                        ? 'bg-[#5F2142] text-white border-[#5F2142] shadow-md scale-[1.02]'
+                                                        : `${bgCard} ${borderDefault} text-gray-700 dark:text-gray-300 hover:border-[#D86A33]`
                                                 }`}
                                             >
-                                                <Edit2 size={12} />
-                                            </button>
-                                        </div>
-                                    );
-                                })}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setActiveSection(sec.slug);
+                                                        setActiveSubcategory('all');
+                                                    }}
+                                                    className="w-full p-3.5 pb-2 pr-9 text-left cursor-pointer"
+                                                >
+                                                    <div className="text-lg mb-1">{sec.icon}</div>
+                                                    <div className="font-black text-xs leading-tight line-clamp-1">{sec.label}</div>
+                                                    <div className={`text-[10px] mt-0.5 font-bold ${isSelected ? 'text-[#FFC99C]' : 'text-gray-400'}`}>
+                                                        {count} prod. • {secSubcatsCount} cat.
+                                                    </div>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setSectionsModalState({ open: true, editingSlug: sec.slug, createMode: false });
+                                                    }}
+                                                    title={`Editar nombre de ${sec.label}`}
+                                                    className={`absolute top-2.5 right-2.5 p-1.5 rounded-lg transition-all cursor-pointer ${
+                                                        isSelected
+                                                            ? 'bg-white/15 hover:bg-white/25 text-[#FFC99C]'
+                                                            : 'bg-gray-100 dark:bg-white/10 hover:bg-[#D86A33] text-gray-500 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <Edit2 size={12} />
+                                                </button>
 
-                                {/* Quick "+ Nueva Sección" Card */}
-                                <button
-                                    type="button"
-                                    onClick={() => setSectionsModalState({ open: true, editingSlug: null, createMode: true })}
-                                    className={`p-3.5 rounded-2xl border-2 border-dashed ${borderDefault} hover:border-[#D86A33] ${bgSubCard} text-left transition-all flex flex-col justify-center items-start gap-1 group cursor-pointer`}
-                                >
-                                    <div className="w-7 h-7 rounded-xl bg-[#D86A33]/15 text-[#D86A33] group-hover:bg-[#D86A33] group-hover:text-white flex items-center justify-center transition-colors">
-                                        <Plus size={15} />
-                                    </div>
-                                    <div className="font-black text-xs text-[#5F2142] dark:text-[#FFC99C] leading-tight">
-                                        Nueva Sección
-                                    </div>
-                                    <div className="text-[10px] text-gray-400 font-bold">
-                                        Agregar a la tienda
-                                    </div>
-                                </button>
+                                                {/* Direct Reorder Bar (← Posición →) */}
+                                                <div className={`px-2.5 py-1.5 border-t flex items-center justify-between gap-1 ${
+                                                    isSelected ? 'border-white/15' : 'border-gray-100 dark:border-white/10'
+                                                }`}>
+                                                    <button
+                                                        type="button"
+                                                        disabled={secIdx === 0 || isReorderingSections}
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleReorderSectionQuick(secIdx, -1);
+                                                        }}
+                                                        title="Mover antes en el encabezado"
+                                                        className={`p-1 rounded-lg disabled:opacity-25 transition-colors cursor-pointer ${
+                                                            isSelected
+                                                                ? 'hover:bg-white/20 text-[#FFC99C]'
+                                                                : 'hover:bg-[#FFF4EB] text-gray-500 hover:text-[#D86A33]'
+                                                        }`}
+                                                    >
+                                                        <ChevronLeft size={13} />
+                                                    </button>
+                                                    <span className={`text-[9px] font-black uppercase tracking-wider ${
+                                                        isSelected ? 'text-[#FFC99C]/80' : 'text-gray-400'
+                                                    }`}>
+                                                        #{secIdx + 1}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        disabled={secIdx === SECTIONS.length - 1 || isReorderingSections}
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleReorderSectionQuick(secIdx, 1);
+                                                        }}
+                                                        title="Mover después en el encabezado"
+                                                        className={`p-1 rounded-lg disabled:opacity-25 transition-colors cursor-pointer ${
+                                                            isSelected
+                                                                ? 'hover:bg-white/20 text-[#FFC99C]'
+                                                                : 'hover:bg-[#FFF4EB] text-gray-500 hover:text-[#D86A33]'
+                                                        }`}
+                                                    >
+                                                        <ChevronRight size={13} />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+
+                                    {/* Quick "+ Nueva Sección" Card */}
+                                    <button
+                                        type="button"
+                                        onClick={() => setSectionsModalState({ open: true, editingSlug: null, createMode: true })}
+                                        className={`p-3.5 rounded-2xl border-2 border-dashed ${borderDefault} hover:border-[#D86A33] ${bgSubCard} text-left transition-all flex flex-col justify-center items-start gap-1 group cursor-pointer`}
+                                    >
+                                        <div className="w-7 h-7 rounded-xl bg-[#D86A33]/15 text-[#D86A33] group-hover:bg-[#D86A33] group-hover:text-white flex items-center justify-center transition-colors">
+                                            <Plus size={15} />
+                                        </div>
+                                        <div className="font-black text-xs text-[#5F2142] dark:text-[#FFC99C] leading-tight">
+                                            Nueva Sección
+                                        </div>
+                                        <div className="text-[10px] text-gray-400 font-bold">
+                                            Agregar a la tienda
+                                        </div>
+                                    </button>
+                                </div>
                             </div>
 
                             {/* Subcategories / Categorías Especificadas de la Sección Activa */}
@@ -3901,24 +4105,74 @@ export default function AdminPage() {
                                             </span>
                                         </button>
 
-                                        {subcats
-                                            .filter(sub => allSectionProducts.some(p => Number(p.subcategoria_id) === sub.id))
-                                            .map(sub => {
-                                                const isSubActive = activeSubcategory !== 'all' && Number(activeSubcategory) === sub.id;
-                                                const subCount = allSectionProducts.filter(p => Number(p.subcategoria_id) === sub.id).length;
+                                        {subcats.map(sub => {
+                                            const isSubActive = activeSubcategory !== 'all' && Number(activeSubcategory) === sub.id;
+                                            const subCount = allSectionProducts.filter(p => Number(p.subcategoria_id) === sub.id).length;
+                                            const canModifySub = activeSection !== 'gorros' && activeSection !== 'lanyards';
+                                            const isEditingThis = editingSubcatId === sub.id;
+                                            const isConfirmingDelete = confirmDeleteSubcatId === sub.id;
+
+                                            if (isEditingThis) {
                                                 return (
-                                                    <button
+                                                    <div
                                                         key={sub.id}
+                                                        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-xl border border-[#D86A33] ${bgSubCard}`}
+                                                    >
+                                                        <input
+                                                            type="text"
+                                                            value={editingSubcatName}
+                                                            onChange={(e) => setEditingSubcatName(e.target.value)}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === 'Enter') {
+                                                                    e.preventDefault();
+                                                                    handleRenameSubcategory(sub.id);
+                                                                } else if (e.key === 'Escape') {
+                                                                    setEditingSubcatId(null);
+                                                                }
+                                                            }}
+                                                            autoFocus
+                                                            className={`w-36 px-2 py-1 rounded-lg border text-xs font-bold outline-none ${inputStyle}`}
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            disabled={isRenamingSubcat}
+                                                            onClick={() => handleRenameSubcategory(sub.id)}
+                                                            title="Guardar nombre"
+                                                            className="p-1 rounded-lg bg-[#D86A33] hover:bg-[#c25925] text-white cursor-pointer"
+                                                        >
+                                                            <Check size={12} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setEditingSubcatId(null);
+                                                                setEditingSubcatName('');
+                                                            }}
+                                                            title="Cancelar"
+                                                            className="p-1 rounded-lg border border-gray-300 dark:border-white/15 text-gray-500 cursor-pointer"
+                                                        >
+                                                            <X size={12} />
+                                                        </button>
+                                                    </div>
+                                                );
+                                            }
+
+                                            return (
+                                                <div
+                                                    key={sub.id}
+                                                    className={`inline-flex items-center rounded-xl border transition-all ${
+                                                        isSubActive
+                                                            ? 'bg-[#D86A33] text-white border-[#D86A33] shadow-xs'
+                                                            : 'bg-white dark:bg-neutral-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-white/10 hover:border-[#D86A33]'
+                                                    }`}
+                                                >
+                                                    <button
                                                         type="button"
                                                         onClick={() => {
                                                             setActiveSubcategory(sub.id);
                                                             setActiveEspecialFilter('all');
                                                         }}
-                                                        className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all inline-flex items-center gap-1.5 border cursor-pointer select-none ${
-                                                            isSubActive
-                                                                ? 'bg-[#D86A33] text-white border-[#D86A33] shadow-xs scale-105'
-                                                                : 'bg-white dark:bg-neutral-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-white/10 hover:border-[#D86A33]'
-                                                        }`}
+                                                        className="px-3 py-1.5 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer select-none"
                                                     >
                                                         <span>{sub.name}</span>
                                                         <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
@@ -3929,8 +4183,70 @@ export default function AdminPage() {
                                                             {subCount}
                                                         </span>
                                                     </button>
-                                                );
-                                            })}
+
+                                                    {canModifySub && (
+                                                        <div className={`flex items-center gap-0.5 pr-1.5 pl-1 border-l ${
+                                                            isSubActive ? 'border-white/25' : 'border-gray-200 dark:border-white/10'
+                                                        }`}>
+                                                            {isConfirmingDelete ? (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            handleDeleteAccesorioCategory(sub.id, sub.name);
+                                                                            setConfirmDeleteSubcatId(null);
+                                                                        }}
+                                                                        className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-black cursor-pointer"
+                                                                    >
+                                                                        Sí
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setConfirmDeleteSubcatId(null)}
+                                                                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                                                                            isSubActive ? 'text-white/90' : 'text-gray-500'
+                                                                        }`}
+                                                                    >
+                                                                        No
+                                                                    </button>
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setEditingSubcatId(sub.id);
+                                                                            setEditingSubcatName(sub.name);
+                                                                            setConfirmDeleteSubcatId(null);
+                                                                        }}
+                                                                        title={`Editar categoría "${sub.name}"`}
+                                                                        className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                                                            isSubActive
+                                                                                ? 'hover:bg-white/20 text-white'
+                                                                                : 'hover:bg-[#FFF4EB] text-gray-500 hover:text-[#D86A33]'
+                                                                        }`}
+                                                                    >
+                                                                        <Edit2 size={11} />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setConfirmDeleteSubcatId(sub.id)}
+                                                                        title={`Eliminar categoría "${sub.name}"`}
+                                                                        className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                                                            isSubActive
+                                                                                ? 'hover:bg-white/20 text-white'
+                                                                                : 'hover:bg-red-50 text-gray-400 hover:text-red-600'
+                                                                        }`}
+                                                                    >
+                                                                        <Trash2 size={11} />
+                                                                    </button>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             )}
@@ -5514,6 +5830,22 @@ export default function AdminPage() {
                         </div>
                     );
                 })()}
+
+                {/* ========================================================= */}
+                {/* TAB: PÁGINA DE INICIO (EDITOR DE PORTADA, PRECIOS Y FOTOS)*/}
+                {/* ========================================================= */}
+                {activeTab === 'inicio' && (
+                    <AdminHomeTab
+                        isDark={isDark}
+                        sections={sectionsList}
+                        onOpenEditSection={(slug) =>
+                            setSectionsModalState({ open: true, editingSlug: slug, createMode: false })
+                        }
+                        onOpenCreateSection={() =>
+                            setSectionsModalState({ open: true, editingSlug: null, createMode: true })
+                        }
+                    />
+                )}
 
                 {/* ========================================================= */}
                 {/* TAB: NUESTROS CLIENTES (GALERÍA DE INICIO AUTO-ADAPTABLE) */}
@@ -7152,6 +7484,45 @@ export default function AdminPage() {
                                             }))}
                                             placeholder="Valencia, Carabobo"
                                             className={`w-full px-3.5 py-2.5 rounded-xl border font-bold ${inputStyle}`}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block font-black text-gray-700 dark:text-gray-300 uppercase mb-1">
+                                        Cantidad de Productos por Página en la Tienda (10, 20, 30, etc.)
+                                    </label>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {[10, 12, 20, 30, 40, 50].map(qty => (
+                                            <button
+                                                key={qty}
+                                                type="button"
+                                                onClick={() => setSettings(prev => ({
+                                                    ...prev,
+                                                    tienda: { ...prev.tienda, productosPorPagina: qty }
+                                                }))}
+                                                className={`px-3.5 py-2 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                                                    (settings.tienda.productosPorPagina || 12) === qty
+                                                        ? 'bg-[#D86A33] text-white border-[#D86A33] shadow-xs'
+                                                        : 'bg-white dark:bg-white/5 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-white/10 hover:border-[#D86A33]'
+                                                }`}
+                                            >
+                                                {qty}
+                                            </button>
+                                        ))}
+                                        <input
+                                            type="number"
+                                            min={4}
+                                            max={100}
+                                            value={settings.tienda.productosPorPagina || 12}
+                                            onChange={(e) => setSettings(prev => ({
+                                                ...prev,
+                                                tienda: {
+                                                    ...prev.tienda,
+                                                    productosPorPagina: Math.min(100, Math.max(4, Number(e.target.value) || 12))
+                                                }
+                                            }))}
+                                            className={`w-24 px-3 py-2 rounded-xl border font-black text-center ${inputStyle}`}
                                         />
                                     </div>
                                 </div>

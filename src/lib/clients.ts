@@ -98,23 +98,32 @@ export const DEFAULT_CLIENT_SHOWCASE_ITEMS: ClientShowcaseItem[] = [
     },
 ];
 
-// In-memory fallback for environments without Turso configured
+// In-memory cache with 45s TTL for fast SSR & API reads
 let inMemoryClients: ClientShowcaseItem[] | null = null;
+let lastClientsSyncTime = 0;
+const CLIENTS_TTL_MS = 45_000;
 
-export async function getClientShowcaseItems(): Promise<ClientShowcaseItem[]> {
+export async function getClientShowcaseItems(force = false): Promise<ClientShowcaseItem[]> {
+    const now = Date.now();
+    if (!force && inMemoryClients !== null && now - lastClientsSyncTime < CLIENTS_TTL_MS) {
+        return inMemoryClients;
+    }
     const stored = await getAppState<ClientShowcaseItem[]>(TURSO_CLIENTS_KEY);
     if (Array.isArray(stored)) {
         inMemoryClients = stored;
+        lastClientsSyncTime = now;
         return stored;
     }
     if (inMemoryClients !== null) {
         return inMemoryClients;
     }
+    lastClientsSyncTime = now;
     return DEFAULT_CLIENT_SHOWCASE_ITEMS;
 }
 
 export async function saveClientShowcaseItems(items: ClientShowcaseItem[]): Promise<boolean> {
     inMemoryClients = items;
+    lastClientsSyncTime = Date.now();
     const saved = await setAppState<ClientShowcaseItem[]>(TURSO_CLIENTS_KEY, items);
     return saved;
 }

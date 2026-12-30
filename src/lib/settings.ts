@@ -72,6 +72,7 @@ export interface StoreGeneralSettings {
     instagram?: string;
     direccionFisica?: string;
     monedaPrincipal: string; // 'USD'
+    productosPorPagina?: number; // e.g. 10, 12, 20, 30, etc.
 }
 
 export type AdminUserRole = 'super_admin' | 'admin' | 'taller' | 'facturacion';
@@ -154,7 +155,8 @@ export const DEFAULT_SETTINGS: SiteSettings = {
         mensajeWhatsappIntro: '¡Hola! He formalizado mi pedido en la web de BOHEME.',
         instagram: '@boheme_creaciones',
         direccionFisica: 'La Vela de Coro, Estado Falcon, Venezuela.',
-        monedaPrincipal: 'USD'
+        monedaPrincipal: 'USD',
+        productosPorPagina: 12
     },
     usuarios: [
         {
@@ -303,7 +305,7 @@ export function consumeNextInvoiceNumber(): string {
 
 let settingsTursoLoaded = false;
 let lastSettingsTursoSync = 0;
-const SETTINGS_TURSO_TTL_MS = 5000;
+const SETTINGS_TURSO_TTL_MS = 45000;
 
 export async function syncSettingsFromTurso(force = false): Promise<SiteSettings> {
     const now = Date.now();

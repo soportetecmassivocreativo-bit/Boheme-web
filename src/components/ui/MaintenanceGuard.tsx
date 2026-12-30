@@ -38,6 +38,12 @@ export default function MaintenanceGuard({
     const isAdminRoute = Boolean(pathname && pathname.startsWith('/admin'));
 
     useEffect(() => {
+        setMaintenance(initialMaintenance);
+        setCanBypass(initialCanBypass);
+        setEnvLabel(environmentLabel);
+    }, [initialMaintenance, initialCanBypass, environmentLabel]);
+
+    useEffect(() => {
         let active = true;
         async function refreshStatus() {
             try {
@@ -53,8 +59,6 @@ export default function MaintenanceGuard({
             }
         }
 
-        refreshStatus();
-
         const handleUpdated = (e: Event) => {
             const custom = e as CustomEvent<MaintenanceConfig>;
             if (active && custom.detail) {
@@ -68,7 +72,7 @@ export default function MaintenanceGuard({
             active = false;
             window.removeEventListener('boheme:maintenance-updated', handleUpdated);
         };
-    }, [pathname]);
+    }, []);
 
     // Never block /admin or /admin/login
     if (isAdminRoute) {

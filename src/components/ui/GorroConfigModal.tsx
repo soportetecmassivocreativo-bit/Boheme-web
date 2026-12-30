@@ -393,16 +393,12 @@ export default function GorroConfigModal({
                             }`}
                         />
 
-                        {/* Live Floating Configuration Summary Overlay */}
+                        {/* Live Floating Configuration Summary Overlay (Hidden for genderless products unless user enters personalization details) */}
+                        {(!isGenderless || (hasPersonalizationCapability && (nombrePersonalizado.trim() || textoLibre.trim() || (allowsReferenceImages && referenceImages.length > 0)))) && (
                         <div className="absolute bottom-2 left-2 right-2 lg:bottom-3 lg:left-3 lg:right-3 bg-white/95 backdrop-blur-md border border-[#FFC99C]/80 rounded-xl lg:rounded-2xl px-2.5 py-1.5 lg:p-3 shadow-md space-y-1 pointer-events-none">
+                            {!isGenderless && (
                             <div className="flex items-center justify-between gap-2 text-[11px] lg:text-xs">
-                                {isGenderless ? (
-                                    <span className="font-black text-[#5F2142] flex items-center gap-1.5 truncate">
-                                        <span>✨ {isProductoPersonalizado ? 'Producto Personalizado' : 'Lanyard Personalizado'}</span>
-                                        <span className="text-[#D86A33]">•</span>
-                                        <span className="text-[#D86A33] truncate">Se trabaja con tu diseño</span>
-                                    </span>
-                                ) : isExclusivoDamaEspecial ? (
+                                {isExclusivoDamaEspecial ? (
                                     <span className="font-black text-[#5F2142] flex items-center gap-1.5">
                                         <span>👩 Exclusivo Dama</span>
                                         <span className="text-[#D86A33]">•</span>
@@ -422,12 +418,13 @@ export default function GorroConfigModal({
                                     </span>
                                 )}
 
-                                {!isGenderless && selectedAdicionales.length > 0 && (
+                                {selectedAdicionales.length > 0 && (
                                     <span className="px-2 py-0.5 rounded-full bg-[#D86A33]/15 text-[#D86A33] font-black text-[10px] shrink-0">
                                         +{selectedAdicionales.length} (+${adicionalesUnitCost.toFixed(2)})
                                     </span>
                                 )}
                             </div>
+                            )}
 
                             {!isGenderless && selectedAdicionales.length > 0 && (
                                 <div className="hidden sm:flex flex-wrap gap-1">
@@ -462,6 +459,7 @@ export default function GorroConfigModal({
                                 </div>
                             )}
                         </div>
+                        )}
                     </div>
 
                     {/* Thumbnails Strip (On mobile only shown when there are 2+ images to save vertical space) */}

@@ -10,7 +10,7 @@ export const revalidate = 0;
 
 export async function GET() {
     try {
-        await syncCategoriesFromTurso(true);
+        await syncCategoriesFromTurso(false);
         const sections = getOrderedSections();
         return NextResponse.json(
             { sections, categories: CATEGORIES },
