@@ -1,4 +1,4 @@
-import { getAppState, setAppState } from './turso';
+import { getAppStateStrict, setAppState } from './turso';
 
 export interface MaintenanceConfig {
     enabled: boolean;
@@ -61,11 +61,11 @@ export async function getMaintenanceConfig(force = false): Promise<MaintenanceCo
         return memoryMaintenance;
     }
     try {
-        const stored = await getAppState<MaintenanceConfig>(TURSO_MAINTENANCE_KEY);
-        if (stored && typeof stored === 'object' && typeof stored.enabled === 'boolean') {
+        const res = await getAppStateStrict<MaintenanceConfig>(TURSO_MAINTENANCE_KEY);
+        if (res.ok && res.found && res.value && typeof res.value === 'object' && typeof res.value.enabled === 'boolean') {
             memoryMaintenance = {
                 ...DEFAULT_MAINTENANCE_CONFIG,
-                ...stored,
+                ...res.value,
             };
             lastSyncTime = now;
             return memoryMaintenance;

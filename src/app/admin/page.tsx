@@ -60,6 +60,7 @@ import {
     FileSpreadsheet,
     EyeOff,
     Shield,
+    ShieldCheck,
     Key,
     Camera,
     Wrench,
@@ -70,6 +71,7 @@ import AdminClientsTab from '@/components/admin/AdminClientsTab';
 import AdminSectionsModal from '@/components/admin/AdminSectionsModal';
 import AdminMaintenanceTab from '@/components/admin/AdminMaintenanceTab';
 import AdminHomeTab from '@/components/admin/AdminHomeTab';
+import AdminBackupPanel from '@/components/admin/AdminBackupPanel';
 import { hasMaintenanceAuthorization } from '@/lib/maintenance';
 import { broadcastSectionsUpdate } from '@/lib/useSections';
 import { parseImages } from '@/lib/utils';
@@ -288,7 +290,7 @@ export default function AdminPage() {
     });
 
     // Configuration Area Sub-Tabs
-    const [configSubTab, setConfigSubTab] = useState<'pagos' | 'correlativo_pdf' | 'usuarios' | 'facturas' | 'productos' | 'bcv' | 'tienda'>('pagos');
+    const [configSubTab, setConfigSubTab] = useState<'pagos' | 'correlativo_pdf' | 'usuarios' | 'facturas' | 'productos' | 'bcv' | 'tienda' | 'respaldos'>('pagos');
 
     // Current Logged-In User Session & User Management Modal State
     const [currentUser, setCurrentUser] = useState<{
@@ -5951,7 +5953,8 @@ export default function AdminPage() {
                                 { key: 'facturas', label: 'Gestión de Facturas', icon: FileText, badge: pendingOrdersCount },
                                 { key: 'productos', label: 'Catálogo de Productos', icon: Package, badge: products.length },
                                 { key: 'bcv', label: 'Tasa BCV Oficial', icon: TrendingUp },
-                                { key: 'tienda', label: 'Tienda & WhatsApp', icon: Store }
+                                { key: 'tienda', label: 'Tienda & WhatsApp', icon: Store },
+                                { key: 'respaldos', label: 'Respaldos & Seguridad', icon: ShieldCheck }
                             ].map(tab => {
                                 const Icon = tab.icon;
                                 const isActive = configSubTab === tab.key;
@@ -7588,6 +7591,17 @@ export default function AdminPage() {
                                     </button>
                                 </div>
                             </form>
+                        )}
+
+                        {/* ========================================================= */}
+                        {/* SUB-TAB: RESPALDOS & SEGURIDAD                            */}
+                        {/* ========================================================= */}
+                        {configSubTab === 'respaldos' && (
+                            <AdminBackupPanel
+                                darkMode={isDark}
+                                onDataRestored={() => loadData()}
+                                showToast={showToast}
+                            />
                         )}
                     </div>
                 )}

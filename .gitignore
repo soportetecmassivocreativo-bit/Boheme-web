@@ -38,3 +38,7 @@ yarn-error.log*
 .site_settings.json
 .orders_store.json
 .products_store.json
+.categories_store.json
+
+# local full database backups (contains large images & settings)
+/backups/

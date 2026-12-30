@@ -267,7 +267,136 @@ async function ensureCatalogProductsTable(client: Client): Promise<void> {
     await client.execute(`
         CREATE INDEX IF NOT EXISTS idx_catalog_products_cat ON CatalogProducts(categoria_slug);
     `);
+    await client.execute(`
+        CREATE TABLE IF NOT EXISTS CatalogProductsArchive (
+            archive_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            product_id TEXT NOT NULL,
+            product_name TEXT NOT NULL,
+            categoria_slug TEXT NOT NULL,
+            action TEXT NOT NULL,
+            snapshot_json TEXT NOT NULL,
+            archived_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+    `);
+    await client.execute(`
+        CREATE INDEX IF NOT EXISTS idx_catalog_archive_date ON CatalogProductsArchive(archived_at DESC);
+    `);
     catalogProductsTableEnsured = true;
+}
+
+/**
+ * Automatically archives the previous version of a product before any UPDATE or DELETE.
+ * Keeps up to the latest 150 change records so accidentally modified/deleted items can be restored in 1 click.
+ */
+async function archiveProductRow(
+    client: Client,
+    existing: CatalogProductRecord,
+    action: 'before_update' | 'before_delete'
+): Promise<void> {
+    try {
+        await client.execute({
+            sql: `
+                INSERT INTO CatalogProductsArchive (product_id, product_name, categoria_slug, action, snapshot_json, archived_at)
+                VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP);
+            `,
+            args: [
+                String(existing.id),
+                String(existing.name || ''),
+                String(existing.categoria_slug || ''),
+                action,
+                JSON.stringify(existing)
+            ]
+        });
+        // Prune very old archive records beyond the latest 150 to keep DB lean
+        await client.execute(`
+            DELETE FROM CatalogProductsArchive
+            WHERE archive_id NOT IN (
+                SELECT archive_id FROM CatalogProductsArchive ORDER BY archive_id DESC LIMIT 150
+            );
+        `);
+    } catch (err) {
+        console.error('Warning: could not archive product snapshot:', err);
+    }
+}
+
+export interface ArchivedProductEntry {
+    archive_id: number;
+    product_id: string;
+    product_name: string;
+    categoria_slug: string;
+    action: string;
+    archived_at: string;
+}
+
+export async function listRecentArchivedProducts(limit = 40): Promise<ArchivedProductEntry[]> {
+    const client = getTursoClient();
+    if (!client) return [];
+    try {
+        await ensureCatalogProductsTable(client);
+        const res = await client.execute({
+            sql: `
+                SELECT archive_id, product_id, product_name, categoria_slug, action, archived_at
+                FROM CatalogProductsArchive
+                ORDER BY archive_id DESC
+                LIMIT ?;
+            `,
+            args: [Math.min(100, Math.max(1, limit))]
+        });
+        return res.rows.map((r: any) => ({
+            archive_id: Number(r.archive_id),
+            product_id: String(r.product_id),
+            product_name: String(r.product_name || ''),
+            categoria_slug: String(r.categoria_slug || ''),
+            action: String(r.action || 'before_update'),
+            archived_at: String(r.archived_at || '')
+        }));
+    } catch (err) {
+        console.error('Error listing archived products:', err);
+        return [];
+    }
+}
+
+export async function restoreArchivedProduct(archiveId: number): Promise<CatalogProductRecord | null> {
+    const client = getTursoClient();
+    if (!client) return null;
+    await ensureCatalogProductsTable(client);
+    const res = await client.execute({
+        sql: 'SELECT snapshot_json FROM CatalogProductsArchive WHERE archive_id = ?;',
+        args: [Number(archiveId)]
+    });
+    if (res.rows.length === 0) return null;
+    const snapshot = JSON.parse(String(res.rows[0].snapshot_json)) as CatalogProductRecord;
+    return await insertCatalogProduct(snapshot);
+}
+
+/**
+ * Fetches a paginated batch of FULL products (including raw base64 image_url)
+ * for chunked backup export without hitting Vercel's 4.5MB response limit.
+ */
+export async function getCatalogProductsBatchFull(
+    offset: number,
+    limit: number
+): Promise<{ products: CatalogProductRecord[]; total: number }> {
+    const client = getTursoClient();
+    if (!client) return { products: [], total: 0 };
+    await ensureCatalogProductsTable(client);
+    const countRes = await client.execute('SELECT COUNT(*) as cnt FROM CatalogProducts;');
+    const total = Number(countRes.rows[0]?.cnt ?? 0);
+    const res = await client.execute({
+        sql: `
+            SELECT id, name, description, price, image_url,
+                   categoria_slug, subcategoria_id, subcategoria_nombre, subcategoria_especial,
+                   type_color, genero, modelo, cinta, stock, disponible
+            FROM CatalogProducts
+            ORDER BY categoria_slug, name, id
+            LIMIT ? OFFSET ?;
+        `,
+        args: [Math.min(20, Math.max(1, limit)), Math.max(0, offset)]
+    });
+    return {
+        products: res.rows.map((r) => mapCatalogRow(r as Record<string, any>)),
+        total
+    };
 }
 
 function mapCatalogRow(row: Record<string, any>): CatalogProductRecord {
@@ -526,6 +655,8 @@ export async function updateCatalogProductRow(
     if (existingRes.rows.length === 0) return null;
 
     const existing = mapCatalogRow(existingRes.rows[0] as Record<string, any>);
+    // Auto-archive previous version before applying any update
+    await archiveProductRow(client, existing, 'before_update');
     const nextRawImageUrl =
         updates.image_url !== undefined
             ? resolveIncomingImageUrl(String(id), existing.image_url, String(updates.image_url || ''))
@@ -601,6 +732,15 @@ export async function deleteCatalogProductRow(id: string): Promise<boolean> {
         throw new Error('Base de datos Turso no configurada.');
     }
     await ensureCatalogProductsTable(client);
+    // Auto-archive product before deleting so it can always be restored in 1 click
+    const existingRes = await client.execute({
+        sql: 'SELECT * FROM CatalogProducts WHERE id = ?;',
+        args: [String(id)]
+    });
+    if (existingRes.rows.length > 0) {
+        const existing = mapCatalogRow(existingRes.rows[0] as Record<string, any>);
+        await archiveProductRow(client, existing, 'before_delete');
+    }
     const res = await client.execute({
         sql: 'DELETE FROM CatalogProducts WHERE id = ?;',
         args: [String(id)]

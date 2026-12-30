@@ -1,4 +1,4 @@
-import { getAppState, setAppState } from './turso';
+import { getAppStateStrict, setAppState } from './turso';
 import { HERO_CONFIG } from './heroConfig';
 
 export interface HomeSatelliteCard {
@@ -130,15 +130,17 @@ export async function getHomeConfig(force = false): Promise<HomeConfig> {
         return memoryHomeConfig;
     }
     try {
-        const stored = await getAppState<HomeConfig>(TURSO_HOME_CONFIG_KEY);
-        if (stored && typeof stored === 'object') {
-            memoryHomeConfig = normalizeHomeConfig(stored);
+        const res = await getAppStateStrict<HomeConfig>(TURSO_HOME_CONFIG_KEY);
+        if (res.ok && res.found && res.value && typeof res.value === 'object') {
+            memoryHomeConfig = normalizeHomeConfig(res.value);
             lastHomeConfigSync = now;
             return memoryHomeConfig;
         }
-        lastHomeConfigSync = now;
+        if (res.ok && !res.found) {
+            lastHomeConfigSync = now;
+        }
     } catch {
-        // Fallback to memory/default
+        // Fallback to memory/default without overwriting Turso
     }
     return memoryHomeConfig;
 }

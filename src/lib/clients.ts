@@ -1,4 +1,4 @@
-import { getAppState, setAppState } from './turso';
+import { getAppStateStrict, setAppState } from './turso';
 
 export interface ClientShowcaseItem {
     id: string;
@@ -108,16 +108,18 @@ export async function getClientShowcaseItems(force = false): Promise<ClientShowc
     if (!force && inMemoryClients !== null && now - lastClientsSyncTime < CLIENTS_TTL_MS) {
         return inMemoryClients;
     }
-    const stored = await getAppState<ClientShowcaseItem[]>(TURSO_CLIENTS_KEY);
-    if (Array.isArray(stored)) {
-        inMemoryClients = stored;
+    const res = await getAppStateStrict<ClientShowcaseItem[]>(TURSO_CLIENTS_KEY);
+    if (res.ok && res.found && Array.isArray(res.value)) {
+        inMemoryClients = res.value;
         lastClientsSyncTime = now;
-        return stored;
+        return res.value;
     }
     if (inMemoryClients !== null) {
         return inMemoryClients;
     }
-    lastClientsSyncTime = now;
+    if (res.ok && !res.found) {
+        lastClientsSyncTime = now;
+    }
     return DEFAULT_CLIENT_SHOWCASE_ITEMS;
 }
 
